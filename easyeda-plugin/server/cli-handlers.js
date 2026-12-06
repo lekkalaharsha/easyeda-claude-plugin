@@ -36,7 +36,7 @@ var __ext = (() => {
     uuid: "6fcaf6df69c5f4eb57138f601c06641c",
     displayName: "Claude Bridge",
     description: "Connects EasyEDA Pro to Claude Code over a paired local WebSocket (127.0.0.1) so Claude can read and edit your schematic and PCB, run ERC/DRC and export fab files.",
-    version: "0.45.0",
+    version: "0.46.0",
     publisher: "easyeda-claude",
     engines: {
       eda: "^3.2.0"
@@ -596,7 +596,12 @@ var __ext = (() => {
         await ready.waitForReady(uuid, 3e4);
       if (p.init !== true)
         return { opened: uuid };
-      const boards = await eda.dmt_Board.getAllBoardsInfo?.() ?? [];
+      let boards = [];
+      for (let i = 0; i < 16 && !boards.length; i++) {
+        boards = await eda.dmt_Board.getAllBoardsInfo?.() ?? [];
+        if (!boards.length)
+          await new Promise((r) => setTimeout(r, 500));
+      }
       if (boards.length > 0)
         return { opened: uuid, boards: boards.map((b) => b.name), note: "the project already has a board; nothing was created" };
       const sch = await eda.dmt_Schematic.createSchematic();
@@ -1137,8 +1142,10 @@ var __ext = (() => {
             const pins = await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(c.getState_PrimitiveId()) ?? [];
             const smd = pins.filter((q) => typeof q.getState_Hole !== "function" || !q.getState_Hole());
             const use = smd.length ? smd : pins;
+            if (pins.length && pins.length <= 64)
+              pad.pins = pins.map((q) => ({ n: String(q.getState_PadNumber()), net: String(q.getState_Net() ?? ""), dx_mm: toMm(q.getState_X() - c.getState_X()), dy_mm: toMm(q.getState_Y() - c.getState_Y()) }));
             if (use.length)
-              pad = { pad_x_mm: toMm(use.reduce((s, q) => s + q.getState_X(), 0) / use.length - c.getState_X()), pad_y_mm: toMm(use.reduce((s, q) => s + q.getState_Y(), 0) / use.length - c.getState_Y()) };
+              pad = { ...pad, pad_x_mm: toMm(use.reduce((s, q) => s + q.getState_X(), 0) / use.length - c.getState_X()), pad_y_mm: toMm(use.reduce((s, q) => s + q.getState_Y(), 0) / use.length - c.getState_Y()) };
           } catch (e) {
             pad = { pad_err: String(e?.message ?? e).slice(0, 120) };
           }

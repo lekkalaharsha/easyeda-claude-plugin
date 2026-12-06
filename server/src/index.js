@@ -246,7 +246,7 @@ function bridgeCall(method, params, timeoutMs) {
 }
 
 // --- MCP side -------------------------------------------------------------
-const SERVER_VERSION = '0.46.2';
+const SERVER_VERSION = '0.47.0';
 // add_note (0.28.0) needs extension 0.28.0; older builds answer 'method not allowed' for it only.
 const server = new McpServer({ name: 'easyeda', version: SERVER_VERSION });
 const text = s => ({ content: [{ type: 'text', text: s }] });
@@ -368,7 +368,7 @@ const TOOLS = {
     x_mm: z.number(), y_mm: z.number(), radius_mm: z.number().min(0.5).max(15).optional().describe('default 3'),
     debug: z.boolean().optional().describe('raw fill data instead (diagnostics)'),
   }, LONG_MS],
-  easyeda_pcb_find_free_spots: ['pcb_find_free_spots', 'Read-only: spots on the board clear of footprints, tracks and vias where a mounting hole of diameter_mm fits (board assumed 45x45 mm, origin top-left, y negative downward unless board_w_mm/board_h_mm are given). Prefers corners, spread apart.', {
+  easyeda_pcb_find_free_spots: ['pcb_find_free_spots', 'Read-only: spots on the board clear of footprints, tracks and vias where a mounting hole of diameter_mm fits (board size read from the outline unless board_w_mm/board_h_mm are given; origin top-left, y negative downward). Prefers corners, spread apart.', {
     diameter_mm: z.number().min(1).max(8).optional().describe('hole diameter, default 2.4 (M2 screw)'),
     keepout_mm: z.number().min(0.2).max(5).optional().describe('extra clearance around the hole, default 0.8'),
     edge_mm: z.number().min(0).max(10).optional().describe('hole edge to board edge, default 1.2'),
@@ -464,6 +464,12 @@ for (const [name, [method, description, inputSchema = {}, timeoutMs]] of Object.
       if (!readOnly && /^easyeda_schematic_/.test(name) && name !== 'easyeda_schematic_save') markSchDirty();
       if (name === 'easyeda_verify_parts' && args?.pins) invalidateDrc(); // pins: true places and removes parts on the schematic
       // ponytail: unpaged; add paging/summaries if real boards exceed Claude Code's MCP output limit
+      if (name === 'easyeda_pcb_find_free_spots' && !(args?.board_w_mm && args?.board_h_mm)) {
+        // the handler assumes 45 x 45 mm without a size: read the real outline from the board file
+        const size = readDsnFacts((await call('pcb_export_dsn', {}, LONG_MS))?.dsn ?? '').sizeMm;
+        if (!size) throw new Error('could not read the board outline size: give board_w_mm and board_h_mm');
+        args = { ...args, board_w_mm: args?.board_w_mm ?? size[0], board_h_mm: args?.board_h_mm ?? size[1] };
+      }
       const result = method === 'nets' ? await nets(args, timeoutMs) : await call(method, args, timeoutMs);
       // Everything that isn't a connection error counts as "clearance", so an unfamiliar error type name
       // can never make the fab-export gate read a dirty board as clean.
@@ -706,7 +712,12 @@ server.registerTool('easyeda_schematic_place_parts', {
     invalidateDrc();
     markSchDirty();
     const plan = { parts: parts.map(p => ({ ...p, lcsc: p.lcsc.toUpperCase(), rotation: p.rotation ?? 0 })), connections: connections.map(c => ({ ...c, pin: String(c.pin) })) };
-    return text(JSON.stringify(await call('place_parts', plan, LONG_MS)));
+    // the sheet starts at the top-left corner: a part at a negative x or y is off every sheet size (ERC flagged 22 objects so placed);
+    // past the A4 edge is only a warning, because the page may have been made larger
+    const off = offSheetParts(plan), before = off.filter(o => o.x < 0 || o.y < 0);
+    if (before.length) throw new Error(`nothing was placed: ${before.length} part(s) are left of or above the sheet (${before.slice(0, 3).map(o => `${o.tag} at ${o.x},${o.y}`).join('; ')}); x and y start at 0 in the top-left corner and grow right and down`);
+    const result = await call('place_parts', plan, LONG_MS);
+    return text(JSON.stringify(off.length ? { ...result, warning: `${off.length} part(s) lie past the edge of an A4 sheet (1170 x 825): fine only if the page was made larger (easyeda_schematic_modify_sheet_size)` } : result));
   } catch (e) { return { ...text(e.message), isError: true }; }
 });
 
@@ -907,7 +918,7 @@ server.registerTool('easyeda_pcb_feasibility', {
 
 // Placement from intent: Claude says what goes where, the solver computes coordinates that cannot overlap. Read-only; nothing is moved.
 server.registerTool('easyeda_pcb_place_plan', {
-  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.45.0; the plan then says it turned the part). Board origin is the outline top-left, y negative downward. Read-only.",
+  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.45.0; the plan then says it turned the part). A cluster part that shares a net with a host pin (a decoupling capacitor and its supply pin) is lined up with that pin (extension 0.46.0). Board origin is the outline top-left, y negative downward. Read-only.",
   inputSchema: {
     width_mm: z.number().min(5).max(500), height_mm: z.number().min(5).max(500),
     anchors: z.array(z.object({ ref: z.string(), edge: z.enum(['top', 'bottom', 'left', 'right', 'centre']).optional(), along: z.number().min(0).max(1).optional(), overhang_mm: z.number().min(0).max(20).optional(), x_mm: z.number().optional(), y_mm: z.number().optional(), rotation: z.number().optional() })).max(60).optional(),
@@ -1103,7 +1114,14 @@ server.registerTool('easyeda_pcb_set_net_width', {
     prune(`rules-${safeName(args.profile ?? 'Power')}-`, '.rules.json');
     invalidateDrc();
     const { before, ...result } = await call('pcb_set_net_width', args, CHECK_MS);
-    return text(JSON.stringify({ ...result, backup: file }));
+    // tracks drawn before the rule keep their width and now break it (15 DRC errors seen live 2026-12-06): say so at once
+    let warning;
+    try {
+      const all = await call('pcb_nearby', { x_mm: 0, y_mm: 0, radius_mm: 2000 }, LONG_MS);
+      const narrow = (args.nets ?? []).filter(n => (all?.tracks ?? []).some(t => t.net === n && Number(t.width_mm) + 1e-6 < (args.min_mm ?? args.width_mm)));
+      if (narrow.length) warning = `already routed narrower than the new rule: ${narrow.join(', ')}. DRC reports them until they are re-routed (easyeda_pcb_delete_tracks for those nets, then easyeda_pcb_route_checked with nets)`;
+    } catch { /* the rule itself was set; the warning is a convenience */ }
+    return text(JSON.stringify({ ...result, backup: file, ...(warning ? { warning } : {}) }));
   } catch (e) { return { ...text(e.message), isError: true }; }
 });
 // "restore" is in the hook matcher, so the user approves it.

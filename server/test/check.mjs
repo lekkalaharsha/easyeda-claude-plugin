@@ -5,7 +5,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import WebSocket from 'ws';
 import { fileURLToPath } from 'node:url';
 import { devNull, tmpdir } from 'node:os';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { join } from 'node:path';
 import net from 'node:net';
@@ -96,7 +96,8 @@ ext.on('message', d => {
   else if (method === 'document_source') ext.send(JSON.stringify({ id, result: { source: 'DOCHEAD-fake-source', document: { uuid: fake.schUuid } } }));
   else if (method === 'pcb_document_source') ext.send(JSON.stringify({ id, result: { source: 'PCBHEAD-fake-source', document: { uuid: fake.pcbUuid } } }));
   else if (method === 'pcb_rules_snapshot') ext.send(JSON.stringify({ id, result: { config: { Physics: { Track: {} } }, netRules: [{ type: 'net', name: 'BATT+' }] } }));
-  else if (method === 'pcb_set_net_width') ext.send(JSON.stringify({ id, error: 'EasyEDA refused the net rules' }));
+  else if (method === 'pcb_set_net_width') ext.send(JSON.stringify(fake.netWidthOk ? { id, result: { profile: 'Power', width_mm: params.width_mm, nets: params.nets } } : { id, error: 'EasyEDA refused the net rules' }));
+  else if (method === 'pcb_nearby') ext.send(JSON.stringify({ id, result: fake.nearby ?? { tracks: [], vias: [] } }));
   else if (method === 'pcb_hole_keepouts') ext.send(JSON.stringify({ id, result: { holes: fake.holes ?? [] } }));
   else if (method === 'pcb_export_dsn') ext.send(JSON.stringify({ id, result: { dsn: fake.dsn ?? '(pcb demo)' } }));
   else if (method === 'pcb_import_ses') ext.send(JSON.stringify({ id, result: { imported: params.ses.startsWith('(session') } }));
@@ -333,6 +334,18 @@ assert.equal(r.isError, true, 'dirty DRC blocks export in the server too');
 fake.drc = undefined;
 // set_net_width backs up the rules BEFORE changing them, so a refused change still has its backup
 const before = readdirSync(BACKUPS).filter(f => f.endsWith('.rules.json')).length;
+// sweep 2026-12-06: free spots use the real board size, not 45 x 45 mm
+fake.dsn = '(PCB "m" (resolution mm 1000) (structure (boundary (path signal 0 0 0 30 0 30 20 0 20 0 0)) (layer Top (type signal)) (layer Bot (type signal))))';
+r = await run('easyeda_pcb_find_free_spots', {});
+assert.ok(!r.isError, r.content[0].text);
+assert.deepEqual([JSON.parse(r.content[0].text).params.board_w_mm, JSON.parse(r.content[0].text).params.board_h_mm], [30, 20], 'board size read from the outline');
+// a net that is already routed narrower than the new width rule is named at once
+fake.netWidthOk = true; fake.nearby = { tracks: [{ net: 'VBUS', width_mm: 0.254, from: [0, 0], to: [1, 0] }], vias: [] };
+r = await run('easyeda_pcb_set_net_width', { nets: ['VBUS'], width_mm: 0.4 });
+assert.match(JSON.parse(r.content[0].text).warning ?? '', /already routed narrower.*VBUS/);
+rmSync(join(BACKUPS, JSON.parse(r.content[0].text).backup)); // the backup count is checked further down
+fake.netWidthOk = false; fake.nearby = undefined; fake.dsn = undefined;
+
 r = await run('easyeda_pcb_set_net_width', { nets: ['BATT+'], width_mm: 0.8 });
 assert.equal(r.isError, true, 'refused change surfaced');
 assert.equal(readdirSync(BACKUPS).filter(f => f.endsWith('.rules.json')).length, before + 1, 'backup written before the change');
@@ -373,6 +386,7 @@ assert.equal(JSON.parse(r.content[0].text).connected, 8, 'block expanded to part
 r = await run('easyeda_schematic_place_parts', { parts: [{ tag: 'C_A', lcsc: 'c1525', x: 10, y: 20 }, { tag: 'R_B', lcsc: 'C25744', x: 200, y: 20 }], connections: [{ tag: 'C_A', pin: 1, net: '3V3' }, { tag: 'R_B', pin: '2', net: 'GND' }] });
 assert.equal(JSON.parse(r.content[0].text).connected, 2, 'place_parts forwards parts + connections');
 assert.equal(fake.calls.at(-1).params.parts[0].lcsc, 'C1525', 'LCSC upper-cased');
+{ const neg = await run('easyeda_schematic_place_parts', { parts: [{ tag: 'C_N', lcsc: 'C1525', x: 100, y: -20 }] }); assert.equal(neg.isError, true); assert.match(neg.content[0].text, /left of or above the sheet/); }
 r = await run('easyeda_schematic_place_parts', { parts: [{ tag: 'C_A', lcsc: 'C1525', x: 0, y: 0 }], connections: [{ tag: 'U9', pin: 1, net: 'X' }] });
 assert.equal(r.isError, true, 'connection to an unknown tag refused before touching EasyEDA');
 r = await run('easyeda_schematic_place_parts', { parts: [{ tag: 'A', lcsc: 'C1', x: 0, y: 0 }, { tag: 'A', lcsc: 'C2', x: 0, y: 0 }] });

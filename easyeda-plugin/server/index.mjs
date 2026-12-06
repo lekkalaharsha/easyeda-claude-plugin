@@ -41442,7 +41442,7 @@ function bringupPlan(netlist, parts) {
       nominal_v: typeof v === "object" ? `${v.min}-${v.max} (Li-ion cell)` : v ?? "unknown (not in the name)",
       tolerance: typeof v === "number" ? v === 5 ? "4.75-5.25 V" : `${(v * 0.95).toFixed(2)}-${(v * 1.05).toFixed(2)} V (\xB15%)` : "see datasheet",
       loads,
-      fedBy: driver ? driver.designator : connectors.length ? connectors.join(", ") : "unknown",
+      fedBy: (level === "input" || level === "battery") && connectors.length ? connectors.join(", ") : driver ? driver.designator : connectors.length ? connectors.join(", ") : "unknown",
       testPoint: hasTestPoint(n.net),
       level
     };
@@ -41450,7 +41450,8 @@ function bringupPlan(netlist, parts) {
   const rank = (r) => r.level === "input" ? 0 : r.level === "battery" ? 1 : 2;
   rails.sort((a, b) => rank(a) - rank(b) || (Number(b.nominal_v) || 0) - (Number(a.nominal_v) || 0));
   const interfaces = [];
-  const has = (re) => d.nets.find((n) => re.test(n.net));
+  const mcu = [...d.info.values()].some((p) => ["U", "IC", "MOD", "M"].includes(p.kind) && /ESP32|ESP8266|STM32|GD32|CH32|RP2040|RP2350|NRF5|ATMEGA|ATTINY|ATSAM|SAMD|PIC\d|EFM32|LPC\d|MSP430|CC26|W806|MCU/i.test(p.text));
+  const has = (re) => mcu ? d.nets.find((n) => re.test(n.net)) : void 0;
   const swdio = has(/SWDIO|TMS/i), swclk = has(/SWCLK|TCK/i);
   if (swdio && swclk) interfaces.push({ kind: "SWD", nets: [swdio.net, swclk.net], howTo: "Connect an ST-Link/J-Link to SWDIO, SWCLK, GND and the target 3V3 reference." });
   const usbdp = has(/USB_?D\+|USB_?DP|^D\+$/i);
@@ -41460,7 +41461,7 @@ function bringupPlan(netlist, parts) {
   const swoOnly = has(/^SWO$/i);
   const programmable = interfaces.some((i) => i.kind === "SWD" || i.kind === "USB" || i.kind === "UART");
   const issues = [];
-  if (!programmable) issues.push("No SWD, USB or UART programming interface found on named nets: the first firmware cannot be loaded as designed" + (swoOnly ? " (only SWO is present, which is trace output, not programming)" : "") + ".");
+  if (mcu && !programmable) issues.push("No SWD, USB or UART programming interface found on named nets: the first firmware cannot be loaded as designed" + (swoOnly ? " (only SWO is present, which is trace output, not programming)" : "") + ".");
   const noTp = rails.filter((r) => !r.testPoint).map((r) => r.rail);
   if (noTp.length) issues.push(`No test point on: ${noTp.join(", ")}. Probe at a decoupling capacitor or add test points.`);
   return {
@@ -42205,7 +42206,13 @@ var offset = (p, rotation) => {
   const a = ((rotation ?? 0) - (p.rot0 ?? 0)) * Math.PI / 180, ox = p.off_x_mm ?? 0, oy = p.off_y_mm ?? 0;
   return { x: ox * Math.cos(a) - oy * Math.sin(a), y: ox * Math.sin(a) + oy * Math.cos(a) };
 };
-var dims = (p, rotation) => Math.abs((((rotation ?? 0) - (p.rot0 ?? 0)) % 180 + 180) % 180 - 90) < 1e-6 ? { w: p.h_mm, h: p.w_mm } : { w: p.w_mm, h: p.h_mm };
+var dims = (p, rotation) => {
+  const turn = (((rotation ?? 0) - (p.rot0 ?? 0)) % 180 + 180) % 180;
+  if (turn < 1e-6 || Math.abs(turn - 180) < 1e-6) return { w: p.w_mm, h: p.h_mm };
+  if (Math.abs(turn - 90) < 1e-6) return { w: p.h_mm, h: p.w_mm };
+  const a = turn * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  return { w: p.w_mm * c + p.h_mm * s, h: p.w_mm * s + p.h_mm * c };
+};
 var OUT = { left: [-1, 0], right: [1, 0], top: [0, 1], bottom: [0, -1] };
 function facingRotation(p, edge) {
   const want = OUT[edge];
@@ -42310,6 +42317,17 @@ function planPlacement(input2) {
     if (Math.hypot(r.x - wantX, r.y - wantY) > 6) warnings.push(`${ref}: the wanted spot (${why}) was taken, placed ${Math.round(Math.hypot(r.x - wantX, r.y - wantY))} mm away`);
     put(ref, r, rotation);
   };
+  const GROUND2 = /^(A|D|P|S)?GND\w*$|^VSS\w*$|^0V$/i;
+  const sharedPin = (part, hostRef, host) => {
+    const pp = size.get(part)?.pins, hp = size.get(hostRef)?.pins;
+    if (!Array.isArray(pp) || !Array.isArray(hp)) return void 0;
+    const nets2 = new Set(pp.map((q) => q.net).filter((n) => n && !GROUND2.test(n)));
+    const pin = hp.find((q) => nets2.has(q.net));
+    if (!pin) return void 0;
+    const hs = size.get(hostRef), a = ((host.rotation ?? 0) - (hs.rot0 ?? 0)) * Math.PI / 180;
+    const o = offset(hs, host.rotation), ox = host.x - o.x, oy = host.y - o.y;
+    return { x: ox + pin.dx_mm * Math.cos(a) - pin.dy_mm * Math.sin(a), y: oy + pin.dx_mm * Math.sin(a) + pin.dy_mm * Math.cos(a), pin: pin.n };
+  };
   for (const c of clusters) {
     const p = size.get(c.ref), host = done.get(c.near);
     if (!p) {
@@ -42327,8 +42345,9 @@ function planPlacement(input2) {
       continue;
     }
     const { w, h } = dims(p, c.rotation);
-    const wx = c.side === "right" ? host.x + host.w / 2 + gap + w / 2 : c.side === "left" ? host.x - host.w / 2 - gap - w / 2 : host.x;
-    const wy = c.side === "top" ? host.y + host.h / 2 + gap + h / 2 : c.side === "bottom" ? host.y - host.h / 2 - gap - h / 2 : host.y;
+    const at = sharedPin(c.ref, c.near, host);
+    const wx = c.side === "right" ? host.x + host.w / 2 + gap + w / 2 : c.side === "left" ? host.x - host.w / 2 - gap - w / 2 : at ? at.x : host.x;
+    const wy = c.side === "top" ? host.y + host.h / 2 + gap + h / 2 : c.side === "bottom" ? host.y - host.h / 2 - gap - h / 2 : at ? at.y : host.y;
     free(c.ref, wx, wy, c.rotation, `${c.side} of ${c.near}`);
   }
   const rest = parts.filter((p) => !done.has(p.ref) && !unplaced.includes(p.ref)).sort((a, b) => b.w_mm * b.h_mm - a.w_mm * a.h_mm);
@@ -42967,7 +42986,7 @@ function bridgeCall(method, params, timeoutMs) {
     }
   });
 }
-var SERVER_VERSION = "0.46.2";
+var SERVER_VERSION = "0.47.0";
 var server = new McpServer({ name: "easyeda", version: SERVER_VERSION });
 var text = (s) => ({ content: [{ type: "text", text: s }] });
 var LONG_MS = Number(process.env.EASYEDA_BRIDGE_LONG_TIMEOUT_MS) || 6e5;
@@ -43113,7 +43132,7 @@ var TOOLS = {
     radius_mm: external_exports.number().min(0.5).max(15).optional().describe("default 3"),
     debug: external_exports.boolean().optional().describe("raw fill data instead (diagnostics)")
   }, LONG_MS],
-  easyeda_pcb_find_free_spots: ["pcb_find_free_spots", "Read-only: spots on the board clear of footprints, tracks and vias where a mounting hole of diameter_mm fits (board assumed 45x45 mm, origin top-left, y negative downward unless board_w_mm/board_h_mm are given). Prefers corners, spread apart.", {
+  easyeda_pcb_find_free_spots: ["pcb_find_free_spots", "Read-only: spots on the board clear of footprints, tracks and vias where a mounting hole of diameter_mm fits (board size read from the outline unless board_w_mm/board_h_mm are given; origin top-left, y negative downward). Prefers corners, spread apart.", {
     diameter_mm: external_exports.number().min(1).max(8).optional().describe("hole diameter, default 2.4 (M2 screw)"),
     keepout_mm: external_exports.number().min(0.2).max(5).optional().describe("extra clearance around the hole, default 0.8"),
     edge_mm: external_exports.number().min(0).max(10).optional().describe("hole edge to board edge, default 1.2"),
@@ -43205,6 +43224,11 @@ for (const [name, [method, description, inputSchema = {}, timeoutMs]] of Object.
       if (!readOnly && !KEEPS_DRC.has(name)) invalidateDrc();
       if (!readOnly && /^easyeda_schematic_/.test(name) && name !== "easyeda_schematic_save") markSchDirty();
       if (name === "easyeda_verify_parts" && args?.pins) invalidateDrc();
+      if (name === "easyeda_pcb_find_free_spots" && !(args?.board_w_mm && args?.board_h_mm)) {
+        const size = readDsnFacts((await call("pcb_export_dsn", {}, LONG_MS))?.dsn ?? "").sizeMm;
+        if (!size) throw new Error("could not read the board outline size: give board_w_mm and board_h_mm");
+        args = { ...args, board_w_mm: args?.board_w_mm ?? size[0], board_h_mm: args?.board_h_mm ?? size[1] };
+      }
       const result = method === "nets" ? await nets(args, timeoutMs) : await call(method, args, timeoutMs);
       if (method === "drc") {
         if (Array.isArray(result)) await recordDrc(result);
@@ -43457,7 +43481,10 @@ server.registerTool("easyeda_schematic_place_parts", {
     invalidateDrc();
     markSchDirty();
     const plan = { parts: parts.map((p) => ({ ...p, lcsc: p.lcsc.toUpperCase(), rotation: p.rotation ?? 0 })), connections: connections.map((c) => ({ ...c, pin: String(c.pin) })) };
-    return text(JSON.stringify(await call("place_parts", plan, LONG_MS)));
+    const off = offSheetParts(plan), before = off.filter((o) => o.x < 0 || o.y < 0);
+    if (before.length) throw new Error(`nothing was placed: ${before.length} part(s) are left of or above the sheet (${before.slice(0, 3).map((o) => `${o.tag} at ${o.x},${o.y}`).join("; ")}); x and y start at 0 in the top-left corner and grow right and down`);
+    const result = await call("place_parts", plan, LONG_MS);
+    return text(JSON.stringify(off.length ? { ...result, warning: `${off.length} part(s) lie past the edge of an A4 sheet (1170 x 825): fine only if the page was made larger (easyeda_schematic_modify_sheet_size)` } : result));
   } catch (e) {
     return { ...text(e.message), isError: true };
   }
@@ -43663,7 +43690,7 @@ server.registerTool("easyeda_pcb_feasibility", {
   }
 });
 server.registerTool("easyeda_pcb_place_plan", {
-  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.45.0; the plan then says it turned the part). Board origin is the outline top-left, y negative downward. Read-only.",
+  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.45.0; the plan then says it turned the part). A cluster part that shares a net with a host pin (a decoupling capacitor and its supply pin) is lined up with that pin (extension 0.46.0). Board origin is the outline top-left, y negative downward. Read-only.",
   inputSchema: {
     width_mm: external_exports.number().min(5).max(500),
     height_mm: external_exports.number().min(5).max(500),
@@ -43865,7 +43892,14 @@ server.registerTool("easyeda_pcb_set_net_width", {
     prune(`rules-${safeName(args.profile ?? "Power")}-`, ".rules.json");
     invalidateDrc();
     const { before, ...result } = await call("pcb_set_net_width", args, CHECK_MS);
-    return text(JSON.stringify({ ...result, backup: file2 }));
+    let warning;
+    try {
+      const all = await call("pcb_nearby", { x_mm: 0, y_mm: 0, radius_mm: 2e3 }, LONG_MS);
+      const narrow = (args.nets ?? []).filter((n) => (all?.tracks ?? []).some((t) => t.net === n && Number(t.width_mm) + 1e-6 < (args.min_mm ?? args.width_mm)));
+      if (narrow.length) warning = `already routed narrower than the new rule: ${narrow.join(", ")}. DRC reports them until they are re-routed (easyeda_pcb_delete_tracks for those nets, then easyeda_pcb_route_checked with nets)`;
+    } catch {
+    }
+    return text(JSON.stringify({ ...result, backup: file2, ...warning ? { warning } : {} }));
   } catch (e) {
     return { ...text(e.message), isError: true };
   }

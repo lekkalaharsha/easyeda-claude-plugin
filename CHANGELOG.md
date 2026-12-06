@@ -2,7 +2,16 @@
 
 Versions are plugin / server numbers; the bridge extension has its own (it changes less). "Live" = run on a real EasyEDA Pro 4.1.
 
-## Unreleased (0.46.2, extension 0.45.0)
+## Unreleased (0.47.0, extension 0.46.0)
+
+Fixes from one full-feature sweep (every tool run live on 2026-12-06 in a fresh project and on the USB-C test board), delivered together:
+- Planner: a decoupling capacitor lines up with the IC pin it shares a net with (was the middle of the IC side: 3.8 mm from the pin); any rotation angle gets its turned box (was: treated as unturned). Needs extension 0.46.0 for pin data.
+- `easyeda_pcb_find_free_spots` reads the board size from the outline (it assumed 45 x 45 mm and offered spots off a 30 x 20 mm board).
+- `easyeda_bringup_plan`: an input rail that reaches a connector is fed by the connector (it named the regulator that takes it in); no programming steps or "no programming interface" warning on a board with no MCU.
+- `easyeda_pcb_set_net_width` warns when the nets are already routed narrower than the new rule (they show up as DRC errors until re-routed).
+- `easyeda_schematic_place_parts` refuses parts at a negative x or y (off every sheet) and warns past the A4 edge.
+- `easyeda_project_open` with init waits up to 8 s for EasyEDA's own default board before creating one (it made a second board).
+- The export hook no longer calls every non-connection DRC error "clearance".
 
 - DFM annular ring: a plated pad whose reported copper is narrower than its own drill (EasyEDA gave 0.03 mm for an oval shield pad) is no longer a failure; it is left out and named in the note. Found live on the USB-C board; the planner turn (270 degrees for a left-edge connector) was confirmed live in the same run.
 - **Behaviour change:** the command-line route to EasyEDA is off by default (`EASYEDA_TRANSPORT=auto` or `cli` turns it on). Extensions older than 0.39.0 miss the newest handlers; install the new `.eext` or opt in.

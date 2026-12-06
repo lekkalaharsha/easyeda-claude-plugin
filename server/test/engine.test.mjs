@@ -69,6 +69,16 @@ assert.equal(swd.programming[0].kind, 'SWD');
 assert.ok(!swd.knownIssues.some(i => /programming interface/.test(i)));
 const swo = bringupPlan({ nets: [...nets, { net: 'SWO', pins: ['J2-3'] }] }, parts);
 assert.ok(swo.knownIssues.some(i => /only SWO/.test(i)), 'SWO only is flagged');
+// A USB-C power board with an LDO and no MCU: VBUS is fed by the connector, not by the regulator that takes it in; nothing to program
+{
+  const p2 = [{ designator: 'USB1', name: 'TYPE-C 16PIN 2MD(073)' }, { designator: 'U1', name: 'AP2112K-3.3TRG1' }, { designator: 'C1', name: '10uF' }, { designator: 'C2', name: '10uF' }];
+  const n2 = [{ net: 'VBUS_5V', pins: ['USB1-A4B9', 'U1-1', 'U1-3', 'C1-1'] }, { net: '3V3', pins: ['U1-5', 'C2-1'] }, { net: 'GND', pins: ['USB1-A1B12', 'U1-2', 'C1-2', 'C2-2'] }, { net: 'USB_DP', pins: ['USB1-A6'] }];
+  const b = bringupPlan({ nets: n2 }, p2);
+  assert.equal(b.rails.find(r => r.rail === 'VBUS_5V').fedBy, 'USB1', 'input rail fed by the connector');
+  assert.equal(b.rails.find(r => r.rail === '3V3').fedBy, 'U1', 'regulated rail fed by the regulator');
+  assert.equal(b.programming.length, 0, 'no MCU: no programming steps');
+  assert.ok(!b.knownIssues.some(i => /programming interface/.test(i)), 'no MCU: no missing-programming warning');
+}
 // Empty input does not crash
 assert.equal(reviewDesign({ nets: [] }, []).findings.length, 0);
 assert.equal(bringupPlan({ nets: [] }, []).rails.length, 0);

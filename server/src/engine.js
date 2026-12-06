@@ -496,7 +496,7 @@ export function bringupPlan(netlist, parts) {
     return {
       rail: n.net, nominal_v: typeof v === 'object' ? `${v.min}-${v.max} (Li-ion cell)` : v ?? 'unknown (not in the name)',
       tolerance: typeof v === 'number' ? (v === 5 ? '4.75-5.25 V' : `${(v * 0.95).toFixed(2)}-${(v * 1.05).toFixed(2)} V (±5%)`) : 'see datasheet',
-      loads, fedBy: driver ? driver.designator : connectors.length ? connectors.join(', ') : 'unknown', testPoint: hasTestPoint(n.net), level,
+      loads, fedBy: (level === 'input' || level === 'battery') && connectors.length ? connectors.join(', ') : driver ? driver.designator : connectors.length ? connectors.join(', ') : 'unknown', testPoint: hasTestPoint(n.net), level,
     };
   });
 
@@ -505,7 +505,9 @@ export function bringupPlan(netlist, parts) {
   rails.sort((a, b) => rank(a) - rank(b) || (Number(b.nominal_v) || 0) - (Number(a.nominal_v) || 0));
 
   const interfaces = [];
-  const has = re => d.nets.find(n => re.test(n.net));
+  // programming steps only for a board that has something to program (a USB connector alone is a power input)
+  const mcu = [...d.info.values()].some(p => ['U', 'IC', 'MOD', 'M'].includes(p.kind) && /ESP32|ESP8266|STM32|GD32|CH32|RP2040|RP2350|NRF5|ATMEGA|ATTINY|ATSAM|SAMD|PIC\d|EFM32|LPC\d|MSP430|CC26|W806|MCU/i.test(p.text));
+  const has = re => (mcu ? d.nets.find(n => re.test(n.net)) : undefined);
   const swdio = has(/SWDIO|TMS/i), swclk = has(/SWCLK|TCK/i);
   if (swdio && swclk) interfaces.push({ kind: 'SWD', nets: [swdio.net, swclk.net], howTo: 'Connect an ST-Link/J-Link to SWDIO, SWCLK, GND and the target 3V3 reference.' });
   const usbdp = has(/USB_?D\+|USB_?DP|^D\+$/i);
@@ -516,7 +518,7 @@ export function bringupPlan(netlist, parts) {
   const programmable = interfaces.some(i => i.kind === 'SWD' || i.kind === 'USB' || i.kind === 'UART');
 
   const issues = [];
-  if (!programmable) issues.push('No SWD, USB or UART programming interface found on named nets: the first firmware cannot be loaded as designed' + (swoOnly ? ' (only SWO is present, which is trace output, not programming)' : '') + '.');
+  if (mcu && !programmable) issues.push('No SWD, USB or UART programming interface found on named nets: the first firmware cannot be loaded as designed' + (swoOnly ? ' (only SWO is present, which is trace output, not programming)' : '') + '.');
   const noTp = rails.filter(r => !r.testPoint).map(r => r.rail);
   if (noTp.length) issues.push(`No test point on: ${noTp.join(', ')}. Probe at a decoupling capacitor or add test points.`);
 

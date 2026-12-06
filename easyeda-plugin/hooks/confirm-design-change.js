@@ -36,7 +36,7 @@ function decide({ hook_event_name, tool_name, tool_input }, state, now = Date.no
     if (!d) return out("deny", "No DRC result recorded. Run easyeda_drc_run first; fab export needs a clean DRC.");
     // total too: error type names differ between EasyEDA versions, so the per-type counts alone could read 0.
     if (d.total || d.clearance || d.unconnected) return out("deny",
-      `Last DRC (${d.at}) has ${d.total ?? "?"} errors (${d.clearance} clearance, ${d.unconnected} unconnected). Fix them and re-run easyeda_drc_run before exporting.`);
+      `Last DRC (${d.at}) has ${d.total ?? "?"} errors (${d.unconnected} unconnected, ${d.clearance} other: spacing, netlist or rule). Fix them and re-run easyeda_drc_run before exporting.`);
     // The schematic was edited and not imported: the DRC judged an old board (the server sets schDirty and clears it on import).
     if (state.schDirty) return out("deny", "The schematic changed since the last PCB import. Run easyeda_pcb_import_changes, check the PCB, run easyeda_drc_run, then export.");
     // ponytail: a clean DRC followed by later edits still passes; compare timestamps with an edit log if that bites.

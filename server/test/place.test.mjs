@@ -85,3 +85,19 @@ console.log('place ok');
   assert.equal(manual.placements[0].rotation, 270, 'an explicit rotation is respected');
   console.log('place facing ok');
 }
+{
+  // a decoupling capacitor lines up with the supply pin it shares a net with, not with the middle of the IC
+  const board = { width_mm: 30, height_mm: 20 };
+  const u = { ref: 'U1', w_mm: 3.2, h_mm: 3.4, off_x_mm: 0, off_y_mm: 0, rot0: 0, pins: [{ n: '1', net: 'VIN', dx_mm: -0.95, dy_mm: -1.3 }, { n: '2', net: 'GND', dx_mm: 0, dy_mm: -1.3 }, { n: '5', net: '3V3', dx_mm: -0.95, dy_mm: 1.3 }] };
+  const c = { ref: 'C1', w_mm: 1.6, h_mm: 0.9, off_x_mm: 0, off_y_mm: 0, rot0: 0, pins: [{ n: '1', net: 'VIN', dx_mm: -0.75, dy_mm: 0 }, { n: '2', net: 'GND', dx_mm: 0.75, dy_mm: 0 }] };
+  const plan = planPlacement({ board, parts: [u, c], anchors: [{ ref: 'U1', edge: 'centre' }], clusters: [{ ref: 'C1', near: 'U1', side: 'left' }] });
+  const cy = plan.placements.find(p => p.part === 'C1').y_mm, uy = plan.placements.find(p => p.part === 'U1').y_mm;
+  assert.ok(Math.abs(cy - (uy - 1.3)) < 0.6, `C1 sits level with pin 1 (VIN), not the IC middle: ${cy} vs ${uy - 1.3}`);
+  // without pin data the old rule (middle of the side) stays
+  const old = planPlacement({ board, parts: [{ ...u, pins: undefined }, { ...c, pins: undefined }], anchors: [{ ref: 'U1', edge: 'centre' }], clusters: [{ ref: 'C1', near: 'U1', side: 'left' }] });
+  assert.equal(old.placements.find(p => p.part === 'C1').y_mm, old.placements.find(p => p.part === 'U1').y_mm);
+  // a 45 degree part takes the room of its turned box, not of the unturned one
+  const r45 = planPlacement({ board, parts: [{ ref: 'X', w_mm: 10, h_mm: 2, rot0: 0 }], anchors: [{ ref: 'X', edge: 'top', along: 0.5, rotation: 45 }] });
+  assert.ok(Math.abs(r45.placements[0].y_mm + (10 * Math.SQRT1_2 + 2 * Math.SQRT1_2) / 2) < 0.01, 'top edge anchor uses the turned height');
+  console.log('place pins ok');
+}

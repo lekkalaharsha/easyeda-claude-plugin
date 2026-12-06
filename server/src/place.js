@@ -16,7 +16,14 @@ const offset = (p, rotation) => {
   return { x: ox * Math.cos(a) - oy * Math.sin(a), y: ox * Math.sin(a) + oy * Math.cos(a) };
 };
 // w_mm and h_mm were measured at rot0, so the box is turned only by the difference between the wanted rotation and rot0
-const dims = (p, rotation) => (Math.abs(((((rotation ?? 0) - (p.rot0 ?? 0)) % 180) + 180) % 180 - 90) < 1e-6 ? { w: p.h_mm, h: p.w_mm } : { w: p.w_mm, h: p.h_mm });
+// any other angle: the box that holds the turned box (a 45 degree part needs more room, it is never treated as unturned)
+const dims = (p, rotation) => {
+  const turn = ((((rotation ?? 0) - (p.rot0 ?? 0)) % 180) + 180) % 180;
+  if (turn < 1e-6 || Math.abs(turn - 180) < 1e-6) return { w: p.w_mm, h: p.h_mm };
+  if (Math.abs(turn - 90) < 1e-6) return { w: p.h_mm, h: p.w_mm };
+  const a = (turn * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  return { w: p.w_mm * c + p.h_mm * s, h: p.w_mm * s + p.h_mm * c };
+};
 
 // Turn a part so its body faces the board edge. The pads of a connector sit at the back, the mouth is on the far side of the body, so the vector
 // from the pad centre to the middle of the box must point out of the board. Needs pad_x_mm/pad_y_mm (extension 0.45.0); returns undefined without
@@ -105,14 +112,28 @@ export function planPlacement(input) {
     put(ref, r, rotation);
   };
 
+  // the host pin a cluster part shares a net with (ground excluded), as a board position; needs pins (extension 0.46.0)
+  const GROUND = /^(A|D|P|S)?GND\w*$|^VSS\w*$|^0V$/i;
+  const sharedPin = (part, hostRef, host) => {
+    const pp = size.get(part)?.pins, hp = size.get(hostRef)?.pins;
+    if (!Array.isArray(pp) || !Array.isArray(hp)) return undefined;
+    const nets = new Set(pp.map(q => q.net).filter(n => n && !GROUND.test(n)));
+    const pin = hp.find(q => nets.has(q.net));
+    if (!pin) return undefined;
+    const hs = size.get(hostRef), a = (((host.rotation ?? 0) - (hs.rot0 ?? 0)) * Math.PI) / 180;
+    const o = offset(hs, host.rotation), ox = host.x - o.x, oy = host.y - o.y; // host origin
+    return { x: ox + pin.dx_mm * Math.cos(a) - pin.dy_mm * Math.sin(a), y: oy + pin.dx_mm * Math.sin(a) + pin.dy_mm * Math.cos(a), pin: pin.n };
+  };
+
   for (const c of clusters) {
     const p = size.get(c.ref), host = done.get(c.near);
     if (!p) { warnings.push(`${c.ref}: no size known, not placed`); unplaced.push(c.ref); continue; }
     if (done.has(c.ref)) { warnings.push(`${c.ref}: placed twice in the plan, the first wins`); continue; }
     if (!host) { warnings.push(`${c.ref}: ${c.near} is not placed (list it as an anchor or earlier cluster)`); unplaced.push(c.ref); continue; }
     const { w, h } = dims(p, c.rotation);
-    const wx = c.side === 'right' ? host.x + host.w / 2 + gap + w / 2 : c.side === 'left' ? host.x - host.w / 2 - gap - w / 2 : host.x;
-    const wy = c.side === 'top' ? host.y + host.h / 2 + gap + h / 2 : c.side === 'bottom' ? host.y - host.h / 2 - gap - h / 2 : host.y;
+    const at = sharedPin(c.ref, c.near, host); // line up with the supply pin when it is known
+    const wx = c.side === 'right' ? host.x + host.w / 2 + gap + w / 2 : c.side === 'left' ? host.x - host.w / 2 - gap - w / 2 : at ? at.x : host.x;
+    const wy = c.side === 'top' ? host.y + host.h / 2 + gap + h / 2 : c.side === 'bottom' ? host.y - host.h / 2 - gap - h / 2 : at ? at.y : host.y;
     free(c.ref, wx, wy, c.rotation, `${c.side} of ${c.near}`);
   }
 

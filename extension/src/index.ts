@@ -81,7 +81,13 @@ export const HANDLERS: Record<string, Handler> = {
 			return { opened: uuid };
 		// Live test 2026-12-06: EasyEDA 4.1.126 may already give a new project a board with a schematic, a page and a PCB. Creating more would
 		// leave a second board and a stray page, so only create what is missing.
-		const boards = (await eda.dmt_Board.getAllBoardsInfo?.()) ?? [];
+		// EasyEDA can add the default board a moment after the project opens (live 2026-12-06: init made a second board): look for up to 8 s
+		let boards: unknown[] = [];
+		for (let i = 0; i < 16 && !boards.length; i++) {
+			boards = (await eda.dmt_Board.getAllBoardsInfo?.()) ?? [];
+			if (!boards.length)
+				await new Promise(r => setTimeout(r, 500));
+		}
 		if (boards.length > 0)
 			return { opened: uuid, boards: boards.map((b: any) => b.name), note: 'the project already has a board; nothing was created' };
 		const sch = await eda.dmt_Schematic.createSchematic();
@@ -666,13 +672,15 @@ const PCB_HANDLERS: Record<string, Handler> = {
 			const b = await bboxOf(c.getState_PrimitiveId());
 			if (b) {
 				// where the pads are (centre of the pins without a drilled hole, else of all pins), relative to the part origin: lets the planner turn a connector so its mouth faces the board edge
-				let pad: { pad_x_mm?: number, pad_y_mm?: number, pad_err?: string } = {};
+				let pad: { pad_x_mm?: number, pad_y_mm?: number, pad_err?: string, pins?: Array<{ n: string, net: string, dx_mm: number, dy_mm: number }> } = {};
 				try {
 					const pins = (await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(c.getState_PrimitiveId())) ?? [];
 					const smd = pins.filter(q => typeof (q as { getState_Hole?: unknown }).getState_Hole !== 'function' || !q.getState_Hole());
 					const use = smd.length ? smd : pins;
+					if (pins.length && pins.length <= 64)
+						pad.pins = pins.map(q => ({ n: String(q.getState_PadNumber()), net: String(q.getState_Net() ?? ''), dx_mm: toMm(q.getState_X() - c.getState_X()), dy_mm: toMm(q.getState_Y() - c.getState_Y()) }));
 					if (use.length)
-						pad = { pad_x_mm: toMm(use.reduce((s, q) => s + q.getState_X(), 0) / use.length - c.getState_X()), pad_y_mm: toMm(use.reduce((s, q) => s + q.getState_Y(), 0) / use.length - c.getState_Y()) };
+						pad = { ...pad, pad_x_mm: toMm(use.reduce((s, q) => s + q.getState_X(), 0) / use.length - c.getState_X()), pad_y_mm: toMm(use.reduce((s, q) => s + q.getState_Y(), 0) / use.length - c.getState_Y()) };
 				}
 				catch (e) { pad = { pad_err: String((e as Error)?.message ?? e).slice(0, 120) }; /* sizes alone are still useful */ }
 				out.push({ ...pad, ref: String(c.getState_Designator()), footprint: String(c.getState_Footprint()?.name ?? ''), w_mm: toMm(Math.abs(b.maxX - b.minX)), h_mm: toMm(Math.abs(b.maxY - b.minY)), off_x_mm: toMm((b.minX + b.maxX) / 2 - c.getState_X()), off_y_mm: toMm((b.minY + b.maxY) / 2 - c.getState_Y()), rot0: Number(c.getState_Rotation()) || 0 });
