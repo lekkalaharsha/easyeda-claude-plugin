@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { planPlacement, nearestFree } from '../src/place.js';
+import { facingRotation, planPlacement, nearestFree } from '../src/place.js';
 
 const board = { width_mm: 30, height_mm: 20 };
 const parts = [
@@ -67,3 +67,21 @@ assert.equal(nearestFree(1, -1, 50, 50, [], board, 0.3, 0.5), undefined);
   assert.equal(back.y_mm, -0.5, 'turned back to 0: the box is 1 mm high');
 }
 console.log('place ok');
+{
+  // a connector: pads at the origin, body (and mouth) 2.5 mm further along +y at rotation 0
+  const usb = { ref: 'USB1', w_mm: 9, h_mm: 7, off_x_mm: 0, off_y_mm: 2.5, rot0: 0, pad_x_mm: 0, pad_y_mm: 0 };
+  assert.equal(facingRotation(usb, 'top'), 0);
+  assert.equal(facingRotation(usb, 'left'), 90);
+  assert.equal(facingRotation(usb, 'bottom'), 180);
+  assert.equal(facingRotation(usb, 'right'), 270);
+  assert.equal(facingRotation({ ...usb, rot0: 90 }, 'top'), 90, 'measured at 90 degrees: the answer is an absolute rotation');
+  assert.equal(facingRotation({ ...usb, pad_x_mm: undefined }, 'left'), undefined, 'no pad data: no guess');
+  assert.equal(facingRotation({ ...usb, off_y_mm: 0.2 }, 'left'), undefined, 'symmetrical part: no guess');
+  const board = { width_mm: 30, height_mm: 20 };
+  const auto = planPlacement({ board, parts: [usb], anchors: [{ ref: 'USB1', edge: 'left', along: 0.5 }] });
+  assert.equal(auto.placements[0].rotation, 90);
+  assert.ok(auto.warnings.some(w => /faces the left edge/.test(w)), 'the automatic turn is announced');
+  const manual = planPlacement({ board, parts: [usb], anchors: [{ ref: 'USB1', edge: 'left', along: 0.5, rotation: 270 }] });
+  assert.equal(manual.placements[0].rotation, 270, 'an explicit rotation is respected');
+  console.log('place facing ok');
+}

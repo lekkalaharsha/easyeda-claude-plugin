@@ -18,6 +18,25 @@ const offset = (p, rotation) => {
 // w_mm and h_mm were measured at rot0, so the box is turned only by the difference between the wanted rotation and rot0
 const dims = (p, rotation) => (Math.abs(((((rotation ?? 0) - (p.rot0 ?? 0)) % 180) + 180) % 180 - 90) < 1e-6 ? { w: p.h_mm, h: p.w_mm } : { w: p.w_mm, h: p.h_mm });
 
+// Turn a part so its body faces the board edge. The pads of a connector sit at the back, the mouth is on the far side of the body, so the vector
+// from the pad centre to the middle of the box must point out of the board. Needs pad_x_mm/pad_y_mm (extension 0.44.0); returns undefined without
+// them or when the box middle and the pads coincide (symmetrical part). rotation is counter-clockwise, y up: the convention of offset().
+const OUT = { left: [-1, 0], right: [1, 0], top: [0, 1], bottom: [0, -1] };
+export function facingRotation(p, edge) {
+  const want = OUT[edge];
+  if (!want || !Number.isFinite(p?.pad_x_mm) || !Number.isFinite(p?.pad_y_mm)) return undefined;
+  const vx = (p.off_x_mm ?? 0) - p.pad_x_mm, vy = (p.off_y_mm ?? 0) - p.pad_y_mm;
+  if (Math.hypot(vx, vy) < 1) return undefined;
+  const rot0 = p.rot0 ?? 0;
+  let best, bestDot = -Infinity;
+  for (const turn of [0, 90, 180, 270]) {
+    const a = (turn * Math.PI) / 180, rx = vx * Math.cos(a) - vy * Math.sin(a), ry = vx * Math.sin(a) + vy * Math.cos(a);
+    const dot = (rx * want[0] + ry * want[1]) / Math.hypot(vx, vy);
+    if (dot > bestDot + 1e-9) { bestDot = dot; best = turn; }
+  }
+  return (((rot0 + best) % 360) + 360) % 360;
+}
+
 // ring-ordered offsets, nearest first (computed once)
 const OFFSETS = (() => {
   const n = Math.round(MAX_RADIUS / STEP), out = [];
@@ -54,10 +73,11 @@ export function planPlacement(input) {
   const warnings = [], placed = [], done = new Map(), unplaced = [];
   const put = (ref, r, rotation) => { placed.push(r); done.set(ref, { ...r, rotation: rotation ?? 0 }); };
 
-  for (const a of anchors) {
+  for (let a of anchors) {
     const p = size.get(a.ref);
     if (!p) { warnings.push(`${a.ref}: no size known (not on the PCB yet?), not placed`); unplaced.push(a.ref); continue; }
     if (done.has(a.ref)) { warnings.push(`${a.ref}: placed twice in the plan, the first wins`); continue; }
+    if (a.rotation === undefined && a.edge) { const r = facingRotation(p, a.edge); if (r !== undefined) a = { ...a, rotation: r, _auto: true }; }
     const { w, h } = dims(p, a.rotation), f = Math.min(1, Math.max(0, a.along ?? 0.5)), o = Math.max(0, a.overhang_mm ?? 0);
     const W = board.width_mm, H = board.height_mm;
     let x = a.x_mm, y = a.y_mm;
@@ -72,6 +92,7 @@ export function planPlacement(input) {
     if (!o && !inside(r, board, 0)) warnings.push(`${a.ref}: its ${w} x ${h} mm box does not fit the board at that spot`);
     const hit = placed.find(q => collide(r, q, 0));
     if (hit) warnings.push(`${a.ref}: overlaps another anchor, move one of them`);
+    if (a._auto) warnings.push(`${a.ref}: turned to ${a.rotation} degrees so its body faces the ${a.edge} edge (from its pad positions); check it in the preview`);
     put(a.ref, r, a.rotation);
   }
 

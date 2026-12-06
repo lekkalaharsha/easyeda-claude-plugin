@@ -36,7 +36,7 @@ var __ext = (() => {
     uuid: "6fcaf6df69c5f4eb57138f601c06641c",
     displayName: "Claude Bridge",
     description: "Connects EasyEDA Pro to Claude Code over a paired local WebSocket (127.0.0.1) so Claude can read and edit your schematic and PCB, run ERC/DRC and export fab files.",
-    version: "0.43.0",
+    version: "0.44.0",
     publisher: "easyeda-claude",
     engines: {
       eda: "^3.2.0"
@@ -1131,8 +1131,18 @@ var __ext = (() => {
       const out = [];
       for (const c of await eda.pcb_PrimitiveComponent.getAll()) {
         const b = await bboxOf(c.getState_PrimitiveId());
-        if (b)
-          out.push({ ref: String(c.getState_Designator()), footprint: String(c.getState_Footprint()?.name ?? ""), w_mm: toMm(Math.abs(b.maxX - b.minX)), h_mm: toMm(Math.abs(b.maxY - b.minY)), off_x_mm: toMm((b.minX + b.maxX) / 2 - c.getState_X()), off_y_mm: toMm((b.minY + b.maxY) / 2 - c.getState_Y()), rot0: Number(c.getState_Rotation()) || 0 });
+        if (b) {
+          let pad = {};
+          try {
+            const pins = await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(c.getState_PrimitiveId()) ?? [];
+            const smd = pins.filter((q) => !q.getState_Hole());
+            const use = smd.length ? smd : pins;
+            if (use.length)
+              pad = { pad_x_mm: toMm(use.reduce((s, q) => s + q.getState_X(), 0) / use.length - c.getState_X()), pad_y_mm: toMm(use.reduce((s, q) => s + q.getState_Y(), 0) / use.length - c.getState_Y()) };
+          } catch {
+          }
+          out.push({ ...pad, ref: String(c.getState_Designator()), footprint: String(c.getState_Footprint()?.name ?? ""), w_mm: toMm(Math.abs(b.maxX - b.minX)), h_mm: toMm(Math.abs(b.maxY - b.minY)), off_x_mm: toMm((b.minX + b.maxX) / 2 - c.getState_X()), off_y_mm: toMm((b.minY + b.maxY) / 2 - c.getState_Y()), rot0: Number(c.getState_Rotation()) || 0 });
+        }
       }
       return out;
     },

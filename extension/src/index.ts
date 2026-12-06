@@ -661,11 +661,22 @@ const PCB_HANDLERS: Record<string, Handler> = {
 	},
 	// Footprint sizes from their bounding boxes (pads + silkscreen, so slightly conservative), for the feasibility check.
 	pcb_part_sizes: async () => {
-		const out: Array<{ ref: string, footprint: string, w_mm: number, h_mm: number, off_x_mm: number, off_y_mm: number, rot0: number }> = [];
+		const out: Array<{ ref: string, footprint: string, w_mm: number, h_mm: number, off_x_mm: number, off_y_mm: number, rot0: number, pad_x_mm?: number, pad_y_mm?: number }> = [];
 		for (const c of await eda.pcb_PrimitiveComponent.getAll()) {
 			const b = await bboxOf(c.getState_PrimitiveId());
-			if (b)
-				out.push({ ref: String(c.getState_Designator()), footprint: String(c.getState_Footprint()?.name ?? ''), w_mm: toMm(Math.abs(b.maxX - b.minX)), h_mm: toMm(Math.abs(b.maxY - b.minY)), off_x_mm: toMm((b.minX + b.maxX) / 2 - c.getState_X()), off_y_mm: toMm((b.minY + b.maxY) / 2 - c.getState_Y()), rot0: Number(c.getState_Rotation()) || 0 });
+			if (b) {
+				// where the pads are (centre of the pins without a drilled hole, else of all pins), relative to the part origin: lets the planner turn a connector so its mouth faces the board edge
+				let pad: { pad_x_mm?: number, pad_y_mm?: number } = {};
+				try {
+					const pins = (await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(c.getState_PrimitiveId())) ?? [];
+					const smd = pins.filter(q => !q.getState_Hole());
+					const use = smd.length ? smd : pins;
+					if (use.length)
+						pad = { pad_x_mm: toMm(use.reduce((s, q) => s + q.getState_X(), 0) / use.length - c.getState_X()), pad_y_mm: toMm(use.reduce((s, q) => s + q.getState_Y(), 0) / use.length - c.getState_Y()) };
+				}
+				catch { /* sizes alone are still useful */ }
+				out.push({ ...pad, ref: String(c.getState_Designator()), footprint: String(c.getState_Footprint()?.name ?? ''), w_mm: toMm(Math.abs(b.maxX - b.minX)), h_mm: toMm(Math.abs(b.maxY - b.minY)), off_x_mm: toMm((b.minX + b.maxX) / 2 - c.getState_X()), off_y_mm: toMm((b.minY + b.maxY) / 2 - c.getState_Y()), rot0: Number(c.getState_Rotation()) || 0 });
+			}
 		}
 		return out;
 	},

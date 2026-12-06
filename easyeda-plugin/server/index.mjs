@@ -42201,6 +42201,24 @@ var offset = (p, rotation) => {
   return { x: ox * Math.cos(a) - oy * Math.sin(a), y: ox * Math.sin(a) + oy * Math.cos(a) };
 };
 var dims = (p, rotation) => Math.abs((((rotation ?? 0) - (p.rot0 ?? 0)) % 180 + 180) % 180 - 90) < 1e-6 ? { w: p.h_mm, h: p.w_mm } : { w: p.w_mm, h: p.h_mm };
+var OUT = { left: [-1, 0], right: [1, 0], top: [0, 1], bottom: [0, -1] };
+function facingRotation(p, edge) {
+  const want = OUT[edge];
+  if (!want || !Number.isFinite(p?.pad_x_mm) || !Number.isFinite(p?.pad_y_mm)) return void 0;
+  const vx = (p.off_x_mm ?? 0) - p.pad_x_mm, vy = (p.off_y_mm ?? 0) - p.pad_y_mm;
+  if (Math.hypot(vx, vy) < 1) return void 0;
+  const rot0 = p.rot0 ?? 0;
+  let best, bestDot = -Infinity;
+  for (const turn of [0, 90, 180, 270]) {
+    const a = turn * Math.PI / 180, rx = vx * Math.cos(a) - vy * Math.sin(a), ry = vx * Math.sin(a) + vy * Math.cos(a);
+    const dot = (rx * want[0] + ry * want[1]) / Math.hypot(vx, vy);
+    if (dot > bestDot + 1e-9) {
+      bestDot = dot;
+      best = turn;
+    }
+  }
+  return ((rot0 + best) % 360 + 360) % 360;
+}
 var OFFSETS = (() => {
   const n = Math.round(MAX_RADIUS / STEP), out = [];
   for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) out.push([i * STEP, j * STEP, Math.hypot(i, j)]);
@@ -42224,7 +42242,7 @@ function planPlacement(input2) {
     placed.push(r);
     done.set(ref, { ...r, rotation: rotation ?? 0 });
   };
-  for (const a of anchors) {
+  for (let a of anchors) {
     const p = size.get(a.ref);
     if (!p) {
       warnings.push(`${a.ref}: no size known (not on the PCB yet?), not placed`);
@@ -42234,6 +42252,10 @@ function planPlacement(input2) {
     if (done.has(a.ref)) {
       warnings.push(`${a.ref}: placed twice in the plan, the first wins`);
       continue;
+    }
+    if (a.rotation === void 0 && a.edge) {
+      const r2 = facingRotation(p, a.edge);
+      if (r2 !== void 0) a = { ...a, rotation: r2, _auto: true };
     }
     const { w, h } = dims(p, a.rotation), f = Math.min(1, Math.max(0, a.along ?? 0.5)), o = Math.max(0, a.overhang_mm ?? 0);
     const W = board.width_mm, H = board.height_mm;
@@ -42268,6 +42290,7 @@ function planPlacement(input2) {
     if (!o && !inside(r, board, 0)) warnings.push(`${a.ref}: its ${w} x ${h} mm box does not fit the board at that spot`);
     const hit = placed.find((q) => collide(r, q, 0));
     if (hit) warnings.push(`${a.ref}: overlaps another anchor, move one of them`);
+    if (a._auto) warnings.push(`${a.ref}: turned to ${a.rotation} degrees so its body faces the ${a.edge} edge (from its pad positions); check it in the preview`);
     put(a.ref, r, a.rotation);
   }
   const free = (ref, wantX, wantY, rotation, why) => {
@@ -43635,7 +43658,7 @@ server.registerTool("easyeda_pcb_feasibility", {
   }
 });
 server.registerTool("easyeda_pcb_place_plan", {
-  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. Board origin is the outline top-left, y negative downward. Read-only.",
+  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.44.0; the plan then says it turned the part). Board origin is the outline top-left, y negative downward. Read-only.",
   inputSchema: {
     width_mm: external_exports.number().min(5).max(500),
     height_mm: external_exports.number().min(5).max(500),
