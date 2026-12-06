@@ -69,6 +69,12 @@ This plan is one pass through all of them. Rules from `test-plan.md` apply: run 
 |---|---|---|---|
 | T50 | C13 KiCad | export a real KiCad project: `kicad-cli sch export netlist -o board.net board.kicad_sch`; `easyeda_review_file` path board.net | parts and nets counted right; findings make sense |
 | T51 | C12 calculators | `easyeda_calc` via_current drill 0.3; mosfet_thermal 30 mohm 3 A 100 C/W | about 1-2 A; 0.405 W, 65.5 C |
+| T52 | F2 real ngspice, RC | `easyeda_simulate` parts VIN PULSE(0 5 0 1u 1u 10m 20m), R1 1k IN-OUT, C1 1u OUT-0; tran 5 ms; probe OUT | `ran: true`; final about 4.97 V; rise 10-90 % about 2.2 ms; plot opens |
+| T53 | F2 real ngspice, AC | same R and C, source "DC 0 AC 1", ac 10 Hz to 1 MHz | `f3db_hz` about 159 Hz (1 / (2 pi R C)) |
+| T54 | F2 schematic nets | on `claude-sweep-test`: nets of the USB-C CC resistors or an RC on the board, add a source part | the passives on those nets are listed in `parts`; ICs in `leftOut` with the reason |
+| T55 | F2 no ngspice | set NGSPICE_PATH to a missing file | `ran: false` with install steps; deck written |
+| T56 | F5 power tree | on `claude-sweep-test`: `easyeda_power_tree`, then with loads {"3V3": 250} | tree VBUS -> U1 (AP2112) -> 3V3; with loads: U1 out 250 mA of 600, about 0.43 W and a heat warning near 119 C (SOT-23-5 from 5 V is genuinely hot); nothing else |
+| T57 | F5 netlist diff | `easyeda_netlist_diff` (snapshot); change one resistor value; run with compare_with | only that part under partsChanged; nothing else listed |
 
 ## 5. After the run
 - Every fail: one line in `TASK.md` and a regression test at the lowest level that can show it.

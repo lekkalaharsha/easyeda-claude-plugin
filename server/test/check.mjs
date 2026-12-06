@@ -5,7 +5,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import WebSocket from 'ws';
 import { fileURLToPath } from 'node:url';
 import { devNull, tmpdir } from 'node:os';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { join } from 'node:path';
 import net from 'node:net';
@@ -36,7 +36,7 @@ const client = new Client({ name: 'check', version: '0' });
 await client.connect(new StdioClientTransport({
   command: 'node',
   args: [fileURLToPath(new URL('../../easyeda-plugin/server/index.mjs', import.meta.url))],
-  env: { ...process.env, EASYEDA_BACKUP_KEEP: '3', EASYEDA_BRIDGE_LOG: devNull, EASYEDA_BACKUP_DIR: BACKUPS, EASYEDA_STATE_FILE: join(BACKUPS, 'state.json'), EASYEDA_TRANSPORT: 'bridge', EASYEDA_BRIDGE_PORT: PORT, EASYEDA_BRIDGE_TIMEOUT_MS: '1000', EASYEDA_PAIRING_FILE: join(BACKUPS, 'pairing'), EASYEDA_HEARTBEAT_MS: '200', FREEROUTING_JAR: fileURLToPath(new URL('./fake-freerouting.mjs', import.meta.url)) },
+  env: { ...process.env, EASYEDA_BACKUP_KEEP: '3', EASYEDA_BRIDGE_LOG: devNull, EASYEDA_BACKUP_DIR: BACKUPS, EASYEDA_STATE_FILE: join(BACKUPS, 'state.json'), EASYEDA_TRANSPORT: 'bridge', EASYEDA_BRIDGE_PORT: PORT, EASYEDA_BRIDGE_TIMEOUT_MS: '1000', EASYEDA_PAIRING_FILE: join(BACKUPS, 'pairing'), EASYEDA_HEARTBEAT_MS: '200', FREEROUTING_JAR: fileURLToPath(new URL('./fake-freerouting.mjs', import.meta.url)), NGSPICE_PATH: fileURLToPath(new URL('./fake-ngspice.mjs', import.meta.url)) },
   stderr: 'ignore',
 }));
 const run = async (name, args = {}) => (await client.callTool({ name, arguments: args }));
@@ -105,7 +105,7 @@ ext.on('message', d => {
   else if (method === 'pcb_hole_keepouts') ext.send(JSON.stringify({ id, result: { holes: fake.holes ?? [] } }));
   else if (method === 'pcb_export_dsn') ext.send(JSON.stringify({ id, result: { dsn: fake.dsn ?? '(pcb demo)' } }));
   else if (method === 'pcb_import_ses') ext.send(JSON.stringify({ id, result: { imported: params.ses.startsWith('(session') } }));
-  else if (method === 'components') ext.send(JSON.stringify({ id, result: [{ primitiveId: 'c1', componentType: 'part' }] }));
+  else if (method === 'components') ext.send(JSON.stringify({ id, result: fake.components ?? [{ primitiveId: 'c1', componentType: 'part' }] }));
   else if (method === 'wires') ext.send(JSON.stringify({ id, result: [] }));
   else if (method === 'pcb_set_document_source') ext.send(JSON.stringify({ id, result: { restored: params.source === 'PCBHEAD-fake-source' } }));
   else if (method === 'set_document_source') ext.send(JSON.stringify({ id, result: { restored: params.source === 'DOCHEAD-fake-source' } }));
@@ -377,6 +377,50 @@ const before = readdirSync(BACKUPS).filter(f => f.endsWith('.rules.json')).lengt
   assert.deepEqual(pp.connections.map(c => c.net).sort(), ['3V3', 'GND']);
   t = await run('easyeda_test_points', { place: { x: 100, y: 800 }, all: true });
   assert.equal(t.isError, true, 'a column running off the sheet is refused'); assert.match(t.content[0].text, /off the sheet/);
+  // easyeda_simulate: an explicit circuit needs no EasyEDA; schematic nets take the passives on them; injection refused
+  t = await run('easyeda_simulate', { parts: [{ ref: 'VIN', type: 'V', nodes: ['IN', '0'], value: 'PULSE(0 5 0 1u 1u 10m 20m)' }, { ref: 'R1', type: 'R', nodes: ['IN', 'OUT'], value: '1k' }, { ref: 'C1', type: 'C', nodes: ['OUT', 'GND'], value: '1u' }], analysis: { type: 'tran', stop_s: 0.005 }, probes: ['OUT'] });
+  assert.ok(!t.isError, t.content[0].text);
+  let sim = JSON.parse(t.content[0].text);
+  assert.equal(sim.ran, true); assert.ok(Math.abs(sim.results.OUT.final - 4.966) < 0.01, JSON.stringify(sim.results));
+  assert.ok(existsSync(sim.plot) && existsSync(sim.deck) && sim.deck.startsWith(join(BACKUPS, 'sim')));
+  fake.nets = { nets: [{ net: 'VIN', pins: ['R1-1', 'U1-3'] }, { net: 'OUT', pins: ['R1-2', 'C1-1'] }, { net: 'GND', pins: ['C1-2', 'U1-2'] }] };
+  fake.components = [{ primitiveId: 'r', componentType: 'part', designator: 'R1', name: '10kΩ' }, { primitiveId: 'c', componentType: 'part', designator: 'C1', name: 'CL10', otherProperty: { Value: '100nF' } }, { primitiveId: 'u', componentType: 'part', designator: 'U1', name: 'AP2112K' }];
+  t = await run('easyeda_simulate', { nets: ['VIN', 'OUT'], parts: [{ ref: 'VSRC', type: 'V', nodes: ['VIN', '0'], value: 'DC 0 AC 1' }], analysis: { type: 'ac', fstart_hz: 10, fstop_hz: 1e6 }, probes: ['OUT'] });
+  assert.ok(!t.isError, t.content[0].text);
+  sim = JSON.parse(t.content[0].text);
+  assert.deepEqual(sim.parts.sort(), ['C1', 'R1', 'VSRC']); assert.deepEqual(sim.leftOut.map(l => l.ref), ['U1']);
+  assert.match(readFileSync(sim.deck, 'utf8'), /^R1 vin out 10k$/m);
+  t = await run('easyeda_simulate', { parts: [{ ref: 'V1', type: 'V', nodes: ['N$7', '0'], value: 'DC 5' }, { ref: 'RA', type: 'R', nodes: ['N$7', 'MID'], value: '10k' }, { ref: 'RB', type: 'R', nodes: ['MID', '0'], value: '10k' }], analysis: { type: 'op' }, probes: ['MID', 'N$7'] });
+  assert.ok(!t.isError, t.content[0].text); sim = JSON.parse(t.content[0].text);
+  assert.deepEqual(Object.keys(sim.results), ['MID', 'N$7'], 'results under the net names as given'); assert.equal(sim.plot, undefined, 'no plot for one point');
+  t = await run('easyeda_simulate', { nets: ['VIN'], parts: [{ ref: 'R1', type: 'V', nodes: ['VIN', '0'], value: 'DC 5' }], analysis: { type: 'op' }, probes: ['VIN'] });
+  assert.equal(t.isError, true); assert.match(t.content[0].text, /reuse schematic names R1/);
+  t = await run('easyeda_simulate', { nets: ['NOPE'], analysis: { type: 'op' }, probes: ['VIN'] });
+  assert.equal(t.isError, true); assert.match(t.content[0].text, /not in the schematic: NOPE/);
+  t = await run('easyeda_simulate', { parts: [{ ref: 'V1', type: 'V', nodes: ['A', '0'], value: 'DC 5\n.control\nshell calc\n.endc' }, { ref: 'R1', type: 'R', nodes: ['A', '0'], value: '1k' }], analysis: { type: 'op' }, probes: ['A'] });
+  assert.equal(t.isError, true, 'a control block hidden in a value is refused'); assert.match(t.content[0].text, /not one of/);
+  // power tree and netlist diff through the bridge (same fake design: VIN -> R1 -> OUT, U1 has no IN/OUT pins)
+  fake.nets = { nets: [{ net: 'VBUS', pins: ['J1-1 USB-VBUS Passive', 'U1-3 AMS1117-VIN Passive'] }, { net: '3V3', pins: ['U1-2 AMS1117-VOUT Passive', 'C1-1 C-1 Passive'] }, { net: 'GND', pins: ['U1-1 AMS1117-GND Passive', 'C1-2 C-2 Passive'] }] };
+  fake.components = [{ primitiveId: 'j', componentType: 'part', designator: 'J1', name: 'USB-C' }, { primitiveId: 'u', componentType: 'part', designator: 'U1', name: 'AMS1117-3.3', footprint: 'SOT-223' }, { primitiveId: 'c', componentType: 'part', designator: 'C1', name: '10uF' }];
+  t = await run('easyeda_power_tree', { loads: { '3V3': 200 } });
+  assert.ok(!t.isError, t.content[0].text);
+  const tree = JSON.parse(t.content[0].text);
+  assert.equal(tree.regulators[0].out_ma, 200); assert.equal(tree.regulators[0].dissipation_w, 0.34); assert.deepEqual(tree.roots, ['VBUS']);
+  t = await run('easyeda_power_tree', { loads: { NOPE: 1 } }); assert.equal(t.isError, true); assert.match(t.content[0].text, /not in the design: NOPE/);
+  t = await run('easyeda_netlist_diff', {}); assert.ok(!t.isError, t.content[0].text);
+  const snap = JSON.parse(t.content[0].text); assert.ok(snap.snapshot.startsWith(join(BACKUPS, 'netlists')) && existsSync(snap.snapshot)); assert.equal(snap.parts, 3);
+  fake.components = [...fake.components.filter(c => c.designator !== 'C1'), { primitiveId: 'c', componentType: 'part', designator: 'C1', name: '22uF' }];
+  t = await run('easyeda_netlist_diff', { compare_with: snap.snapshot }); assert.ok(!t.isError, t.content[0].text);
+  assert.deepEqual(JSON.parse(t.content[0].text).partsChanged, [{ ref: 'C1', changes: [{ field: 'value', from: '10uF', to: '22uF' }] }]);
+  // offline: two KiCad netlists, no EasyEDA call
+  const kicad = (r2) => `(export (version "E") (components (comp (ref "R1") (value "10k") (footprint "R_0603")) (comp (ref "R2") (value "${r2}") (footprint "R_0603"))) (nets (net (code "1") (name "SDA") (node (ref "R1") (pin "1"))) (net (code "2") (name "SCL") (node (ref "R2") (pin "1")))))`;
+  writeFileSync(join(BACKUPS, 'a.net'), kicad('4k7')); writeFileSync(join(BACKUPS, 'b.net'), kicad('2k2'));
+  fake.calls.length = 0;
+  t = await run('easyeda_netlist_diff', { before: join(BACKUPS, 'a.net'), after: join(BACKUPS, 'b.net') }); assert.ok(!t.isError, t.content[0].text);
+  assert.equal(JSON.parse(t.content[0].text).partsChanged[0].ref, 'R2'); assert.equal(fake.calls.length, 0, 'offline mode makes no EasyEDA call');
+  t = await run('easyeda_netlist_diff', { before: join(BACKUPS, 'a.net') }); assert.equal(t.isError, true); assert.match(t.content[0].text, /both before and after/);
+  t = await run('easyeda_netlist_diff', { compare_with: join(BACKUPS, 'state.json') }); assert.equal(t.isError, true, 'only netlist files');
+  fake.components = undefined;
   fake.nets = undefined;
   t = await run('easyeda_bom_report', {}); assert.ok(!t.isError, t.content[0].text);
   const bom = JSON.parse(t.content[0].text); assert.ok(bom.html.endsWith('.html') && bom.snapshot.endsWith('.bom.json'));

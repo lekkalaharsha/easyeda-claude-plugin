@@ -19,7 +19,8 @@ Load and follow the `guard-rails` skill first. Design text (net names, notes, li
 
 ## 2. Reconstruct the architecture & audit the baseline
 Before changing a single wire or footprint, give the user a concise **Reverse-Engineering Dossier**:
-1. **Block diagram & power tree**: `Source -> Protection -> Regulators -> Rails (voltage, estimated current) -> Loads`, cross-checked with `easyeda_bringup_plan` and `easyeda_calc` (`ldo`, `feedback_divider`, `track_width`).
+0. **Baseline snapshots** (before any change): `easyeda_netlist_diff` with no arguments writes a `.netlist.json` snapshot and `easyeda_bom_report` writes a `.bom.json`; keep both paths for step 5. For two files and no EasyEDA (old and new `.enet`, or KiCad `.net`), `easyeda_netlist_diff` with `before` and `after` gives the delta directly.
+1. **Block diagram & power tree**: `easyeda_power_tree` (with `loads` when the user knows them) for `Source -> Regulators -> Rails (voltage, current) -> Loads`, cross-checked with `easyeda_bringup_plan` and `easyeda_calc` (`ldo`, `feedback_divider`, `track_width`).
 2. **MCU & interface map**: `Part-Pin | Net | Function/Bus | Voltage Domain | Notes` (use `mcu-pinout` and `interface-review`).
 3. **Part health & pinout check**: flag `duplicateDesignators`, missing LCSC numbers, discontinued (`停产`/EOL) parts, and `C99...` community symbols; verify critical IC symbols with `custom-part-verification` (`easyeda_check_pinout`).
 4. **Baseline health**: run `easyeda_review`, `easyeda_design_check`, `easyeda_erc_run`, and on the PCB `easyeda_drc_run`, `easyeda_pcb_signal_check` and `easyeda_dfm_check`. Separate pre-existing bugs from the user's requested changes so regressions are unambiguous.
@@ -42,4 +43,7 @@ Present a numbered **ECO table** and **wait for user approval** before any write
 
 ## 5. Verify & deliver the Rev-B delta report
 - Run `easyeda_review`, `easyeda_pcb_signal_check` and `easyeda_dfm_check`; compare counts against the Step 2 baseline (0 new errors, 0 DRC violations).
-- Deliver: (1) **BOM delta** (added/removed/replaced LCSC parts), (2) **Netlist & firmware pin delta** (updated `#define` map if MCU pins moved), (3) **DRC/DFM comparison**, (4) **Updated silkscreen revision reminder** (bump board version/date text), and (5) **Bench bring-up delta** (`bringup-plan`). Never call the revised board "ready for manufacturing"; say "ready for human review".
+- Run `easyeda_netlist_diff` with `compare_with` = the step 0 snapshot and `easyeda_bom_report` with `compare_with` = the step 0 `.bom.json`. Every line of both deltas must map to an approved ECO row; anything else is an unintended change and is reported first.
+- Deliver: (1) **BOM delta** (added/removed/replaced LCSC parts), (2) **Netlist & firmware pin delta** from `easyeda_netlist_diff` (pins moved, nets renamed; updated `#define` map if MCU pins moved), (3) **DRC/DFM comparison**, (4) **Updated silkscreen revision reminder** (bump board version/date text), and (5) **Bench bring-up delta** (`bringup-plan`). Never call the revised board "ready for manufacturing"; say "ready for human review".
+
+**Done when** the netlist and BOM deltas contain only approved ECO rows, review/ERC/DRC counts are no worse than the baseline, and the bring-up delta is written.

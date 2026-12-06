@@ -17,6 +17,8 @@ import { planPlacement } from './place.js';
 import { readEnet, unconnectedFindings } from './enet.js';
 import { boardManifest, bomCompare, bomHtml, bomLines, checkRequirements, readKicadNet, testPointPlan } from './boardtools.js';
 import { statSync } from 'node:fs';
+import { diffNetlists, netlistSnapshot, powerTree } from './revision.js';
+import { INSTALL_HINT, buildDeck, circuitFromNets, measure, plotHtml, readWrdata, runNgspice } from './spice.js';
 import { addPlanes, cancelRouter, describeDsn, protectWiring, fitClearance, keepFromEdge, keepFromHoles, routerCommand, routerStatus, runRouter, selectHoleKeepouts } from './freeroute.js';
 import { checkPinout, findDiffPairs, judgeDecoupling, judgeDiffPairs, judgeLayoutIntegrity, netReport } from './advanced.js';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
@@ -898,6 +900,112 @@ server.registerTool('easyeda_bom_report', {
     writeFileSync(`${base}.html`, bomHtml(lines, { title: 'Bill of materials', generated }), { mode: 0o600 });
     writeFileSync(`${base}.bom.json`, JSON.stringify({ generated, lines }), { mode: 0o600 });
     return text(JSON.stringify({ html: `${base}.html`, snapshot: `${base}.bom.json`, lines: lines.length, parts: parts.length, withoutLcsc: lines.filter(l => !l.lcsc).flatMap(l => l.refs), ...(earlier ? { compare: bomCompare(earlier, { generated, lines }) } : {}) }));
+  } catch (e) { return { ...text(e.message), isError: true }; }
+});
+
+// Simulation runs in ngspice, an external program on the user's machine; the design is only read. Deck, data and plot stay on disk.
+const simPart = z.object({
+  ref: z.string().min(1).max(21), type: z.enum(['R', 'C', 'L', 'D', 'V', 'I']),
+  nodes: z.array(z.string().min(1).max(40)).length(2), value: z.string().max(400).optional(),
+  model: z.enum(['DGEN', 'DSCHOTTKY', 'DLED']).optional(),
+});
+server.registerTool('easyeda_simulate', {
+  description: 'Simulate a circuit with ngspice (installed by the user; NGSPICE_PATH or ~/tools/ngspice): operating point, transient or AC sweep. The circuit is either given as parts (R, C, L, D, V, I with two nodes and a value: works with no EasyEDA) or taken from schematic nets (nets: two-pin resistors, capacitors, inductors, ferrite beads and diodes wholly on those nets; ICs and parts reaching other nets are left out and named) plus the sources and loads you add in parts. Returns measurements per probe net: tran min/max/average/final/10-90 % rise/ripple over the last 20 %; ac peak and -3 dB frequency; op volts. Also writes the SPICE deck, the data and an HTML plot under ~/easyeda-backups/sim. Ideal parts unless a diode model is chosen; no layout parasitics; regulators, MOSFETs and ICs need vendor models (not yet supported). Sources: "DC 5", "DC 0 AC 1", "PULSE(v1 v2 delay rise fall width period)", "SIN(offset amplitude freq)", "PWL(t1 v1 t2 v2 ...)". Ground is 0 or GND.',
+  inputSchema: {
+    parts: z.array(simPart).max(200).optional().describe('parts of the circuit, or the sources and loads added to the schematic nets'),
+    nets: z.array(z.string().min(1).max(40)).max(40).optional().describe('schematic nets whose passives are simulated (EasyEDA must be connected)'),
+    analysis: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('op') }),
+      z.object({ type: z.literal('tran'), stop_s: z.number().positive().max(10), step_s: z.number().positive().optional() }),
+      z.object({ type: z.literal('ac'), fstart_hz: z.number().positive(), fstop_hz: z.number().positive().max(1e10), points: z.number().int().min(5).max(500).optional() }),
+    ]),
+    probes: z.array(z.string().min(1).max(40)).min(1).max(12).describe('nets to measure'),
+    timeout_s: z.number().int().min(5).max(600).optional().describe('ngspice time limit (default 60)'),
+  },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+}, async ({ parts = [], nets: simNets, analysis, probes, timeout_s = 60 }) => {
+  try {
+    let fromSchematic;
+    if (simNets?.length) {
+      const { netlist, parts: sch } = await netsAndParts();
+      const known = new Set((netlist.nets ?? []).map(n => n.net));
+      const missing = simNets.filter(n => !known.has(n));
+      if (missing.length) throw new Error(`net(s) not in the schematic: ${missing.join(', ')}`);
+      fromSchematic = circuitFromNets(netlist, sch, simNets);
+      const clash = [...fromSchematic.parts, ...fromSchematic.leftOut].filter(p => parts.some(q => q.ref.toUpperCase() === p.ref.toUpperCase())).map(p => p.ref); // left-out parts too: one name, one part
+      if (clash.length) throw new Error(`added parts reuse schematic names ${clash.join(', ')}: name them differently (for example VSRC, RLOAD)`);
+    }
+    const circuit = { parts: [...(fromSchematic?.parts ?? []), ...parts] };
+    const dir = join(BACKUP_DIR, 'sim');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const base = join(dir, `sim-${nowStamp()}`);
+    const built = buildDeck(circuit, analysis, probes, `${base}.dat`, `easyeda_simulate ${analysis.type}`);
+    writeFileSync(`${base}.cir`, built.deck, { mode: 0o600 });
+    const limits = 'ideal parts unless a model was chosen; no layout parasitics; check against the datasheet before trusting a margin';
+    const info = { deck: `${base}.cir`, parts: circuit.parts.map(p => p.ref), ...(fromSchematic ? { leftOut: fromSchematic.leftOut, assumed: fromSchematic.assumed } : {}) };
+    let run;
+    try { run = await runNgspice(`${base}.cir`, `${base}.dat`, timeout_s * 1000); }
+    catch (e) {
+      if (e.message === INSTALL_HINT) return text(JSON.stringify({ ran: false, ...info, why: INSTALL_HINT, next: 'install ngspice and run again; the deck above can also be opened in ngspice by hand' }));
+      throw new Error(`${e.message} (deck kept at ${base}.cir)`);
+    }
+    const data = readWrdata(run.data, built.vectors);
+    const results = measure(analysis.type, data, probes);
+    const plot = analysis.type === 'op' ? undefined : `${base}.html`; // one point: nothing to plot
+    if (plot) writeFileSync(plot, plotHtml(`Simulation ${analysis.type}: ${probes.join(', ')}`, analysis.type, data, probes), { mode: 0o600 });
+    return text(JSON.stringify({ ran: true, analysis: analysis.type, results, points: data.rows.length, ...(plot ? { plot } : {}), data: `${base}.dat`, ...(data.by === 'position' ? { columns: `matched by position; ngspice named them ${data.names.join(' ')}` } : {}), ...info, limits }));
+  } catch (e) { return { ...text(e.message), isError: true }; }
+});
+
+server.registerTool('easyeda_power_tree', {
+  description: 'Power tree of the open schematic: rails (voltage from the name: 3V3, 5V, VBUS), the regulators between them (found by part name or by VIN/VOUT pins; LDO, switcher or charger) and an indented tree from the inputs. With loads (mA per rail) it adds the current budget: what each regulator delivers and draws (switchers by efficiency), LDO dissipation, a rough junction temperature for SOT-223/SOT-89/SOT-23 parts, and findings: over the rated current, over 80 % of it, below dropout, too hot, more than 500 mA from USB. Read-only.',
+  inputSchema: {
+    loads: z.record(z.string().max(40), z.number().min(0).max(100000)).optional().describe('mA drawn by the parts on each rail, e.g. {"3V3": 250, "1V8": 40}'),
+    efficiency: z.number().min(0.3).max(1).optional().describe('switcher efficiency (default 0.85)'),
+    ambient_c: z.number().min(-40).max(125).optional().describe('ambient temperature for the junction estimate (default 25)'),
+  },
+  annotations: { readOnlyHint: true },
+}, async ({ loads, efficiency, ambient_c }) => {
+  try { const { netlist, parts } = await netsAndParts(); return text(JSON.stringify(powerTree(netlist, parts, { loads, efficiency, ambient_c }))); }
+  catch (e) { return { ...text(e.message), isError: true }; }
+});
+
+// A revision snapshot is a small JSON of nets and parts; files from EasyEDA (.enet) and KiCad (.net) are read the same way.
+const readRevisionFile = path => {
+  const raw = readLocal(path, /\.(?:enet|net|netlist\.json)$/i, 'a .netlist.json snapshot, an EasyEDA .enet or a KiCad .net file');
+  if (/\.netlist\.json$/i.test(path)) {
+    const j = JSON.parse(raw);
+    if (!j?.snapshot?.nets || !j?.snapshot?.parts) throw new Error(`${basename(path)} is not a snapshot written by easyeda_netlist_diff`);
+    return { snapshot: j.snapshot, from: j.generated ?? basename(path) };
+  }
+  const d = /\.net$/i.test(path) ? readKicadNet(raw) : readEnet(raw);
+  return { snapshot: netlistSnapshot(d.netlist, d.parts), from: basename(path) };
+};
+server.registerTool('easyeda_netlist_diff', {
+  description: 'What changed between two revisions: parts added, removed or changed (value, LCSC, footprint), nets renamed (same pins, new name), added or removed, pins moved to another net, pins newly connected or left open. Without before: snapshots the open schematic to ~/easyeda-backups/netlists (a .netlist.json) and, with compare_with, compares it against an earlier snapshot. With before and after: compares two files (.netlist.json, EasyEDA .enet, KiCad .net) with no EasyEDA needed. Unnamed nets (N$12) are matched by their pins, so renumbering between exports is not a change.',
+  inputSchema: {
+    compare_with: z.string().min(5).max(500).optional().describe('earlier snapshot or netlist file to compare the open schematic against'),
+    before: z.string().min(5).max(500).optional().describe('older file (offline mode, with after)'),
+    after: z.string().min(5).max(500).optional().describe('newer file (offline mode, with before)'),
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false },
+}, async ({ compare_with, before, after }) => {
+  try {
+    if (before || after) {
+      if (!(before && after)) throw new Error('give both before and after, or neither');
+      if (compare_with) throw new Error('compare_with is for the open schematic; with before and after leave it out');
+      const [a, b] = [readRevisionFile(before), readRevisionFile(after)];
+      return text(JSON.stringify({ before: a.from, after: b.from, ...diffNetlists(a.snapshot, b.snapshot) }));
+    }
+    const earlier = compare_with ? readRevisionFile(compare_with) : undefined;
+    const { netlist, parts } = await netsAndParts();
+    const snapshot = netlistSnapshot(netlist, parts);
+    const generated = new Date().toISOString();
+    const dir = join(BACKUP_DIR, 'netlists');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = join(dir, `net-${nowStamp()}.netlist.json`);
+    writeFileSync(file, JSON.stringify({ generated, snapshot }), { mode: 0o600 });
+    return text(JSON.stringify({ snapshot: file, parts: Object.keys(snapshot.parts).length, nets: Object.keys(snapshot.nets).length, ...(earlier ? { compared_with: earlier.from, ...diffNetlists(earlier.snapshot, snapshot) } : { next: 'keep this file; after the next revision run again with compare_with set to it' }) }));
   } catch (e) { return { ...text(e.message), isError: true }; }
 });
 

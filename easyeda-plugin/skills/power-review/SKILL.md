@@ -5,7 +5,7 @@ description: Use when reviewing or planning the power tree of an EasyEDA design 
 
 # Power review
 
-Gather facts with `easyeda_schematic_components` and `easyeda_schematic_nets` (read-only), and `easyeda_verify_parts` on every regulator, charger and MOSFET for the datasheet link. Mark any number not taken from a datasheet as "verify". Then answer, with numbers:
+Start with `easyeda_power_tree` (read-only): it finds the rails, the regulators between them and draws the tree. Ask the user for the load on each rail in mA (peaks, not averages) and run it again with `loads`: it then gives each regulator's output and input current, LDO dissipation, a rough junction temperature, and findings for over-rated current, dropout, heat and more than 500 mA from USB. Regulators it lists under `unresolved` and rails without a voltage in the name need a manual look. Then gather the rest with `easyeda_schematic_components` and `easyeda_schematic_nets`, and `easyeda_verify_parts` on every regulator, charger and MOSFET for the datasheet link. Mark any number not taken from a datasheet as "verify" (the tool's junction temperatures are package estimates, the datasheet and copper area decide). Then answer, with numbers:
 
 1. **Power tree**: source -> protection -> regulator -> loads, one line per rail with voltage range (Li-ion 3.0-4.2 V, USB 4.75-5.25 V).
 2. **Current budget** per rail: sum of peaks (ESP32 Wi-Fi TX ~350 mA bursts, brushed motors at stall, LEDs) vs the regulator's rating.
@@ -20,3 +20,5 @@ Gather facts with `easyeda_schematic_components` and `easyeda_schematic_nets` (r
 Do the arithmetic with `easyeda_calc` instead of by head: `ldo` (dissipation, junction temperature), `track_width` (copper for a current, outer or inner), `feedback_divider` (output voltage of a regulator from its two resistors and the datasheet reference). For a switching regulator also check the **inductor's saturation and rated current** against the peak current (not in the library data: read the datasheet) and the datasheet's input and output capacitor values.
 
 Report a table: rail | source | max load | margin | issues. Say what must be measured on the bench (rail ripple under motor load, regulator temperature).
+
+**Done when** every rail has a source and a load figure (or is marked "load unknown"), every regulator has a margin against its rating and dropout, and each `easyeda_power_tree` finding is either fixed or explained in the table.

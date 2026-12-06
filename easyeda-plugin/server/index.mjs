@@ -23973,8 +23973,8 @@ function ko_default() {
 var capitalizeFirstCharacter = (text2) => {
   return text2.charAt(0).toUpperCase() + text2.slice(1);
 };
-function getUnitTypeFromNumber(number4) {
-  const abs = Math.abs(number4);
+function getUnitTypeFromNumber(number5) {
+  const abs = Math.abs(number5);
   const last = abs % 10;
   const last2 = abs % 100;
   if (last2 >= 11 && last2 <= 19 || last === 0)
@@ -42521,11 +42521,11 @@ function planPlacement(input2) {
     if (Math.hypot(r.x - wantX, r.y - wantY) > 6) warnings.push(`${ref}: the wanted spot (${why}) was taken, placed ${Math.round(Math.hypot(r.x - wantX, r.y - wantY))} mm away`);
     put(ref, r, rotation);
   };
-  const GROUND3 = /^(A|D|P|S)?GND\w*$|^VSS\w*$|^0V$/i;
+  const GROUND4 = /^(A|D|P|S)?GND\w*$|^VSS\w*$|^0V$/i;
   const sharedPin = (part, hostRef, host) => {
     const pp = size.get(part)?.pins, hp = size.get(hostRef)?.pins;
     if (!Array.isArray(pp) || !Array.isArray(hp)) return void 0;
-    const nets2 = new Set(pp.map((q) => q.net).filter((n) => n && !GROUND3.test(n)));
+    const nets2 = new Set(pp.map((q) => q.net).filter((n) => n && !GROUND4.test(n)));
     const pin = hp.find((q) => nets2.has(q.net));
     if (!pin) return void 0;
     const hs = size.get(hostRef), a = ((host.rotation ?? 0) - (hs.rot0 ?? 0)) * Math.PI / 180;
@@ -42584,13 +42584,13 @@ function readEnet(text2) {
     const value = String(p.Value ?? p["LCSC Part Name"] ?? device);
     parts.push({ designator: ref, name: device || value, footprint: String(p.FootprintName ?? p["Supplier Footprint"] ?? p.Footprint ?? ""), manufacturerId: p["Manufacturer Part"] || void 0, supplierId: p["Supplier Part"] || void 0, otherProperty: { Value: value, "LCSC Part Name": p["LCSC Part Name"] } });
     for (const [key, pin] of Object.entries(c.pinInfoMap ?? {})) {
-      const number4 = String(pin?.number ?? key), name = String(pin?.name ?? "");
+      const number5 = String(pin?.number ?? key), name = String(pin?.name ?? "");
       if (!pin?.net) {
-        unconnected.push({ ref, pin: number4, name });
+        unconnected.push({ ref, pin: number5, name });
         continue;
       }
       if (!nets2.has(pin.net)) nets2.set(pin.net, []);
-      nets2.get(pin.net).push(`${ref}-${number4} ${device || ref}-${name} Passive`);
+      nets2.get(pin.net).push(`${ref}-${number5} ${device || ref}-${name} Passive`);
     }
   }
   return { netlist: { nets: [...nets2].map(([net, pins]) => ({ net, pins })) }, parts, unconnected, components: parts.length };
@@ -42854,13 +42854,433 @@ document.querySelectorAll('th').forEach((h,i)=>{let up=true;h.onclick=()=>{const
 // src/index.js
 import { statSync as statSync2 } from "node:fs";
 
-// src/freeroute.js
+// src/revision.js
+var pinOf3 = (raw) => String(raw).split(" ")[0];
+var natural3 = (a, b) => String(a).localeCompare(String(b), "en", { numeric: true });
+function netlistSnapshot(netlist, parts) {
+  const nets2 = {};
+  for (const n of netlist?.nets ?? []) {
+    const pins = [...new Set((n.pins ?? []).map(pinOf3))].sort(natural3);
+    if (pins.length) nets2[n.net] = [...nets2[n.net] ?? [], ...pins].sort(natural3);
+  }
+  const ps = {};
+  for (const p of parts ?? []) if (p.designator) ps[p.designator] = { value: String(p.otherProperty?.Value ?? p.name ?? ""), lcsc: String(p.supplierId ?? ""), footprint: String(p.footprint ?? "") };
+  return { nets: nets2, parts: ps };
+}
+function diffNetlists(before, after) {
+  const A = before, B = after;
+  const unnamed = (n) => /^N\$\d+$/.test(n) || /^\$\d/.test(n) || /^Net-\(/.test(n) || /^unconnected-/.test(n);
+  const partsAdded = Object.keys(B.parts).filter((r) => !(r in A.parts)).sort(natural3);
+  const partsRemoved = Object.keys(A.parts).filter((r) => !(r in B.parts)).sort(natural3);
+  const partsChanged = Object.keys(B.parts).filter((r) => r in A.parts).flatMap((r) => {
+    const ch = ["value", "lcsc", "footprint"].filter((k) => A.parts[r][k] !== B.parts[r][k]).map((k) => ({ field: k, from: A.parts[r][k], to: B.parts[r][k] }));
+    return ch.length ? [{ ref: r, changes: ch }] : [];
+  }).sort((x, y) => natural3(x.ref, y.ref));
+  const where = (s) => {
+    const m = /* @__PURE__ */ new Map();
+    for (const [net, pins] of Object.entries(s.nets)) for (const p of pins) m.set(p, net);
+    return m;
+  };
+  const wa = where(A), wb = where(B);
+  const key = (pins) => pins.join("|");
+  const bByPins = new Map(Object.entries(B.nets).map(([n, pins]) => [key(pins), n]));
+  const renamed = [];
+  const renameMap = /* @__PURE__ */ new Map();
+  for (const [net, pins] of Object.entries(A.nets)) {
+    const to = bByPins.get(key(pins));
+    if (to && to !== net && !(net in B.nets)) {
+      if (!unnamed(net) || !unnamed(to)) renamed.push({ from: net, to });
+      renameMap.set(net, to);
+    }
+  }
+  const mapName = (n) => renameMap.get(n) ?? n;
+  const named = (n) => !unnamed(n);
+  const netsAdded = Object.keys(B.nets).filter((n) => !(n in A.nets) && ![...renameMap.values()].includes(n) && named(n)).sort(natural3);
+  const netsRemoved = Object.keys(A.nets).filter((n) => !(n in B.nets) && !renameMap.has(n) && named(n)).sort(natural3);
+  const label = (side, net) => named(net) ? net : `(unnamed: ${side.nets[net].slice(0, 4).join(" ")}${side.nets[net].length > 4 ? " ..." : ""})`;
+  const pinsMoved = [];
+  const partOf3 = (p) => p.replace(/-[^-]+$/, "");
+  for (const [pin, netB] of wb) {
+    const netA = wa.get(pin);
+    if (netA === void 0 || !(partOf3(pin) in A.parts)) continue;
+    if (mapName(netA) === netB) continue;
+    if (!named(netA) && !named(netB)) {
+      const oa = A.nets[netA].filter((x) => x !== pin), ob = new Set(B.nets[netB].filter((x) => x !== pin));
+      if (oa.some((x) => ob.has(x)) || !oa.length && !ob.size) continue;
+    }
+    pinsMoved.push({ pin, from: label(A, netA), to: label(B, netB) });
+  }
+  const pinsDisconnected = [...wa.keys()].filter((p) => !wb.has(p) && partOf3(p) in B.parts).sort(natural3);
+  const pinsConnected = [...wb.keys()].filter((p) => !wa.has(p) && partOf3(p) in A.parts).sort(natural3);
+  pinsMoved.sort((x, y) => natural3(x.pin, y.pin));
+  const same = !partsAdded.length && !partsRemoved.length && !partsChanged.length && !renamed.length && !netsAdded.length && !netsRemoved.length && !pinsMoved.length && !pinsDisconnected.length && !pinsConnected.length;
+  return { same, partsAdded, partsRemoved, partsChanged, netsRenamed: renamed, netsAdded, netsRemoved, pinsMoved, pinsDisconnected, pinsConnected };
+}
+var REG_MAX_A = [[/AMS1117|NCP1117/i, 1], [/LM1117|LD1117/i, 0.8], [/AP2112/i, 0.6], [/XC6206/i, 0.2], [/ME6211|RT9013/i, 0.5], [/LP5907|MCP170\d/i, 0.25]];
+var THETA_JA = [[/SOT-?223/i, 90], [/SOT-?89/i, 120], [/SOT-?23|SOT-?25|SOT-?353|SC-?70/i, 220]];
+var SWITCHER = /TPS[567]\w+|MP[12]\d{3}|SY80\w+|LM2596|LM2576|MT3608|XL\d{4}|buck|boost|DC-?DC/i;
+var CHARGER = /TP4056|BQ2[45]\w+|MCP738\w+|charger/i;
+function powerTree(netlist, parts, { loads = {}, efficiency = 0.85, ambient_c = 25 } = {}) {
+  const d = indexDesign(netlist, parts);
+  const volts = (n) => {
+    const v = railVoltage(n);
+    return typeof v === "object" ? v.nominal : v;
+  };
+  const railNets = d.nets.filter((n) => d.isRail(n.net)).map((n) => n.net);
+  const unknownLoads = Object.keys(loads).filter((r) => !railNets.includes(r));
+  if (unknownLoads.length) throw new Error(`loads name rails that are not in the design: ${unknownLoads.join(", ")} (rails: ${railNets.join(", ") || "none found"})`);
+  const regs = [], unresolved = [];
+  for (const p of d.info.values()) {
+    if (!["U", "IC"].includes(p.kind) || !isRegulator(d, p)) continue;
+    let { vin, vout } = regulatorPins(d, p.designator);
+    if (!(vin && vout)) {
+      const rails2 = [...new Set(d.byPart.get(p.designator)?.values() ?? [])].filter((n) => d.isRail(n));
+      const withV = rails2.filter((n) => typeof volts(n) === "number");
+      if (rails2.length === 2 && withV.length === 2 && volts(rails2[0]) !== volts(rails2[1])) [vin, vout] = volts(rails2[0]) > volts(rails2[1]) ? rails2 : [rails2[1], rails2[0]];
+      else {
+        unresolved.push({ ref: p.designator, part: p.name ?? "", why: `cannot tell input from output (rails on it: ${rails2.join(", ") || "none"})` });
+        continue;
+      }
+    }
+    const text2 = p.text;
+    const kind = CHARGER.test(text2) ? "charger" : SWITCHER.test(text2) ? "switcher" : REG_RE.test(text2) || /LDO/i.test(text2) ? "ldo" : "unknown";
+    regs.push({ ref: p.designator, part: p.name ?? "", kind, vin, vout, footprint: p.footprint ?? "", text: text2 });
+  }
+  const has = Object.keys(loads).length > 0;
+  const inMa = /* @__PURE__ */ new Map(), outMa = /* @__PURE__ */ new Map(), notes = [];
+  const visiting = /* @__PURE__ */ new Set();
+  const inputOf = (r) => {
+    if (inMa.has(r.ref)) return inMa.get(r.ref);
+    if (visiting.has(r.ref)) {
+      notes.push(`${r.ref}: regulators feed each other in a loop; budget stops there`);
+      return 0;
+    }
+    visiting.add(r.ref);
+    const out = (loads[r.vout] ?? 0) + regs.filter((c) => c.vin === r.vout && c !== r).reduce((s, c) => s + inputOf(c), 0);
+    outMa.set(r.ref, out);
+    let input2 = out;
+    if (r.kind === "switcher") {
+      const [vi, vo] = [volts(r.vin), volts(r.vout)];
+      if (typeof vi === "number" && typeof vo === "number" && vi > 0) input2 = vo * out / (efficiency * vi);
+      else notes.push(`${r.ref}: no voltage in the name of ${typeof vi === "number" ? r.vout : r.vin}; its input current is taken equal to its output`);
+    }
+    inMa.set(r.ref, input2);
+    visiting.delete(r.ref);
+    return input2;
+  };
+  if (has) regs.forEach(inputOf);
+  const round3 = (x, n = 1) => Math.round(x * 10 ** n) / 10 ** n;
+  const findings = [];
+  const regulators = regs.map((r) => {
+    const vi = volts(r.vin), vo = volts(r.vout);
+    const o = { ref: r.ref, part: r.part, kind: r.kind, from: r.vin, to: r.vout, vin: vi ?? null, vout: vo ?? null };
+    const maxA = REG_MAX_A.find(([re]) => re.test(r.text))?.[1];
+    if (maxA) o.rated_ma = maxA * 1e3;
+    const drop = LDO_DROPOUT.find(([re]) => re.test(r.text))?.[1];
+    if (r.kind === "ldo" && typeof vi === "number" && typeof vo === "number" && drop !== void 0 && vi - vo < drop)
+      findings.push({ severity: "error", where: r.ref, message: `${r.part || r.ref}: ${vi} V in, ${vo} V out leaves ${round3(vi - vo, 2)} V, below its ~${drop} V dropout`, fix: "feed it from a higher rail or use a lower-dropout regulator" });
+    if (has) {
+      o.out_ma = round3(outMa.get(r.ref));
+      o.in_ma = round3(inMa.get(r.ref));
+      if (maxA && o.out_ma > maxA * 1e3) findings.push({ severity: "error", where: r.ref, message: `${r.part}: ${o.out_ma} mA asked, rated ${maxA * 1e3} mA`, fix: "a larger regulator, or split the load" });
+      else if (maxA && o.out_ma > 0.8 * maxA * 1e3) findings.push({ severity: "warning", where: r.ref, message: `${r.part}: ${o.out_ma} mA is over 80 % of its ${maxA * 1e3} mA rating`, fix: "leave margin for start-up and radio bursts" });
+      if (r.kind === "ldo" && typeof vi === "number" && typeof vo === "number") {
+        o.dissipation_w = round3((vi - vo) * o.out_ma / 1e3, 3);
+        const theta = THETA_JA.find(([re]) => re.test(r.footprint))?.[1];
+        if (theta) {
+          o.junction_c_rough = round3(ambient_c + o.dissipation_w * theta, 0);
+          o.theta_ja_rough = theta;
+          if (o.junction_c_rough > 125) findings.push({ severity: "error", where: r.ref, message: `${r.part}: ${o.dissipation_w} W in ${r.footprint} is about ${o.junction_c_rough} \xB0C at the junction (rough, ${theta} \xB0C/W)`, fix: "a switcher, a larger package with copper, or a lower input voltage" });
+          else if (o.junction_c_rough > 100) findings.push({ severity: "warning", where: r.ref, message: `${r.part}: about ${o.junction_c_rough} \xB0C at the junction (rough, ${theta} \xB0C/W)`, fix: "add copper under the tab or check with the datasheet thermal figure" });
+        }
+      }
+    }
+    return o;
+  });
+  const rails = railNets.map((net) => {
+    const fedBy = regs.filter((r) => r.vout === net).map((r) => r.ref);
+    const feeds = regs.filter((r) => r.vin === net).map((r) => r.ref);
+    const connectors = [...d.byNet.get(net)?.parts ?? []].filter((x) => ["J", "P", "CN", "USB", "BT"].includes(d.kindOf(x)));
+    const row3 = { net, volts: volts(net) ?? null, fedBy: fedBy.length ? fedBy : connectors.length ? connectors : [], feeds };
+    if (has) row3.load_ma = loads[net] ?? 0, row3.total_ma = round3((loads[net] ?? 0) + feeds.reduce((s, ref) => s + (inMa.get(ref) ?? 0), 0));
+    return row3;
+  });
+  const roots = rails.filter((r) => !regs.some((x) => x.vout === r.net)).map((r) => r.net);
+  if (has) {
+    for (const r of rails) if (roots.includes(r.net) && /VBUS|USB/i.test(r.net) && r.total_ma > 500) findings.push({ severity: "warning", where: r.net, message: `${r.total_ma} mA from ${r.net}: more than a USB 2.0 port gives without negotiation (500 mA)`, fix: "USB-C 5.1 k CC pull-downs allow 1.5 A or 3 A only from a charger that advertises it; plan for 500 mA from a PC port" });
+  }
+  const lines = [];
+  const walk = (net, depth, seen) => {
+    const r = rails.find((x) => x.net === net);
+    lines.push(`${"  ".repeat(depth)}${net}${r?.volts ? ` (${r.volts} V)` : ""}${has ? ` ${r.total_ma} mA` : ""}`);
+    if (seen.has(net)) return;
+    for (const ref of r?.feeds ?? []) {
+      const g = regulators.find((x) => x.ref === ref);
+      lines.push(`${"  ".repeat(depth + 1)}-> ${ref} ${g.part} [${g.kind}]${g.dissipation_w !== void 0 ? ` ${g.dissipation_w} W` : ""}`);
+      walk(g.to, depth + 2, /* @__PURE__ */ new Set([...seen, net]));
+    }
+  };
+  for (const root of roots) walk(root, 0, /* @__PURE__ */ new Set());
+  return {
+    rails,
+    regulators,
+    unresolved,
+    roots,
+    tree: lines.join("\n"),
+    findings,
+    notes,
+    ...has ? {} : { note: 'no loads given: structure only. Pass loads {"3V3": 120} (mA per rail) for the budget, heat and rating checks' },
+    limits: "voltages from rail names; LDO input current = output current (quiescent current left out); switcher efficiency assumed; junction temperatures are rough package figures, the datasheet and copper area decide"
+  };
+}
+
+// src/spice.js
 import { execFile } from "node:child_process";
-import { existsSync as existsSync2, readFileSync as readFileSync3, readdirSync as readdirSync2, unlinkSync } from "node:fs";
+import { existsSync as existsSync2, readFileSync as readFileSync3, unlinkSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { join as join3 } from "node:path";
+var GROUND3 = /^(?:0|GND|AGND|DGND|PGND|GROUND|VSS|0V)$/i;
+var NODE_BAD = /[\s\x00-\x1f"'`]/;
+var NUM = "[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?(?:meg|[fpnumkgt])?";
+var SOURCE_OK = new RegExp(`^(?:(?:DC\\s+)?${NUM}|AC\\s+${NUM}(?:\\s+${NUM})?|DC\\s+${NUM}\\s+AC\\s+${NUM}|(?:PULSE|SIN|EXP|PWL)\\s*\\(\\s*${NUM}(?:[\\s,]+${NUM}){0,40}\\s*\\))$`, "i");
+function spiceValue(v) {
+  let s = String(v ?? "").trim().replace(/Ω|ohms?|Ohm/gi, "").replace(/µ/g, "u");
+  const rkm = s.match(/^(\d+)([RKMkmunp])(\d+)$/);
+  if (rkm) s = `${rkm[1]}.${rkm[3]}${rkm[2] === "R" ? "" : rkm[2]}`;
+  const m = s.match(/^([-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?)\s*(meg|[fpnuµmkKMGT])?\s*(?:F|H|V|A|R)?\s*$/i);
+  if (!m) return void 0;
+  const unit = m[2] ?? "";
+  const spice = unit === "M" || /^meg$/i.test(unit) ? "meg" : unit === "K" ? "k" : unit;
+  return `${m[1]}${spice}`;
+}
+var number4 = (s) => {
+  const m = String(s).trim().match(/^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(meg|[fpnumkgt])?$/i);
+  if (!m) return NaN;
+  const mult = { f: 1e-15, p: 1e-12, n: 1e-9, u: 1e-6, m: 1e-3, k: 1e3, meg: 1e6, g: 1e9, t: 1e12 }[(m[2] ?? "").toLowerCase()] ?? 1;
+  return Number(m[1]) * mult;
+};
+var MODELS = {
+  DGEN: ".model DGEN D(Is=1e-14 N=1.05 Rs=0.1 BV=100)",
+  DSCHOTTKY: ".model DSCHOTTKY D(Is=1e-6 N=1.05 Rs=0.05 BV=40)",
+  DLED: ".model DLED D(Is=1e-19 N=1.6 Rs=5 BV=5)"
+};
+function buildDeck(circuit, analysis, probes, dataFile, title = "easyeda simulation") {
+  const parts = circuit?.parts ?? [];
+  if (!parts.length) throw new Error("the circuit has no parts");
+  if (!parts.some((p) => /^[VI]$/i.test(p.type))) throw new Error('the circuit has no source: add a V or I part (for example {"ref":"VIN","type":"V","nodes":["VIN","0"],"value":"DC 5"})');
+  const names = /* @__PURE__ */ new Map();
+  const ids = /* @__PURE__ */ new Set();
+  const node2 = (n) => {
+    const s = String(n ?? "");
+    if (GROUND3.test(s)) return "0";
+    if (!s || s.length > 60 || NODE_BAD.test(s)) throw new Error(`net name "${s.slice(0, 40)}" cannot be used: no spaces, quotes or control characters`);
+    if (!names.has(s)) {
+      const plain = s.replace(/[+\-.]/g, (c) => ({ "+": "p", "-": "n", ".": "d" })[c]).toLowerCase();
+      let id = /^[a-z0-9_]+$/.test(plain) && plain !== "0" && !ids.has(plain) && !/^n\d+$/.test(plain) ? plain : "";
+      for (let k = names.size + 1; !id; k++) if (!ids.has(`n${k}`)) id = `n${k}`;
+      ids.add(id);
+      names.set(s, id);
+    }
+    return names.get(s);
+  };
+  const lines = [`* ${title.replace(/[\r\n]/g, " ").slice(0, 80)}`];
+  const used = /* @__PURE__ */ new Set();
+  const refs = /* @__PURE__ */ new Set();
+  for (const p of parts) {
+    const type = String(p.type ?? "").toUpperCase();
+    const ref = String(p.ref ?? "");
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,20}$/.test(ref)) throw new Error(`part name "${ref.slice(0, 30)}" cannot be used`);
+    if (refs.has(ref.toUpperCase())) throw new Error(`part ${ref} is listed twice`);
+    refs.add(ref.toUpperCase());
+    if (!Array.isArray(p.nodes) || p.nodes.length !== 2) throw new Error(`${ref}: give exactly two nodes`);
+    const [a, b] = p.nodes.map(node2);
+    const name = `${type}${ref.toUpperCase().startsWith(type) ? ref.slice(1) : `_${ref}`}`;
+    if (type === "R" || type === "C" || type === "L") {
+      const v = spiceValue(p.value);
+      if (v === void 0) throw new Error(`${ref}: value "${String(p.value).slice(0, 20)}" is not a number with a unit`);
+      if (type === "R" && number4(v) === 0) {
+        lines.push(`${name} ${a} ${b} 1m`);
+        continue;
+      }
+      lines.push(`${name} ${a} ${b} ${v}`);
+    } else if (type === "D") {
+      const model = String(p.model ?? "DGEN").toUpperCase();
+      if (!MODELS[model]) throw new Error(`${ref}: diode model must be one of ${Object.keys(MODELS).join(", ")}`);
+      used.add(model);
+      lines.push(`${name} ${a} ${b} ${model}`);
+    } else if (type === "V" || type === "I") {
+      const v = String(p.value ?? "").trim().replace(/,/g, " ");
+      if (!SOURCE_OK.test(v)) throw new Error(`${ref}: source "${v.slice(0, 40)}" is not one of DC n, AC n, PULSE(...), SIN(...), EXP(...), PWL(...) with numbers`);
+      lines.push(`${name} ${a} ${b} ${v}`);
+    } else throw new Error(`${ref}: type ${type} is not simulated (R, C, L, D, V, I only; ICs need a model)`);
+  }
+  for (const m of used) lines.push(MODELS[m]);
+  const circuitNodes = new Set(names.values());
+  const probeNodes = (probes ?? []).map((n) => {
+    const s = node2(n);
+    if (s === "0") throw new Error("ground is the reference, not a probe");
+    if (!circuitNodes.has(s)) throw new Error(`probe ${String(n).slice(0, 40)} is not a node of the circuit`);
+    return s;
+  });
+  if (!probeNodes.length) throw new Error("give at least one net to measure (probes)");
+  const vec = analysis.type === "ac" ? probeNodes.map((n) => `vdb(${n})`) : probeNodes.map((n) => `v(${n})`);
+  let run2;
+  if (analysis.type === "op") run2 = "op";
+  else if (analysis.type === "tran") {
+    const stop = Number(analysis.stop_s), step = Number(analysis.step_s ?? stop / 1e3);
+    if (!(stop > 0 && stop <= 10 && step > 0 && step <= stop)) throw new Error("tran needs stop_s between 0 and 10 s and a step below it");
+    run2 = `tran ${step} ${stop}`;
+  } else if (analysis.type === "ac") {
+    const f1 = Number(analysis.fstart_hz), f22 = Number(analysis.fstop_hz), pts = Math.round(Number(analysis.points ?? 50));
+    if (!(f1 > 0 && f22 > f1 && f22 <= 1e10 && pts >= 5 && pts <= 500)) throw new Error("ac needs 0 < fstart_hz < fstop_hz <= 10 GHz and 5-500 points per decade");
+    if (!parts.some((p) => /^AC\b|\bAC\s/i.test(String(p.value ?? "")))) throw new Error('an AC analysis needs a source with an AC part, for example "DC 0 AC 1"');
+    run2 = `ac dec ${pts} ${f1} ${f22}`;
+  } else throw new Error("analysis type must be op, tran or ac");
+  if (/[\r\n"]/.test(dataFile)) throw new Error("bad data file path");
+  lines.push(".control", "set wr_singlescale", "set wr_vecnames", "set noaskquit", run2, `wrdata "${dataFile.replace(/\\/g, "/")}" ${vec.join(" ")}`, "quit", ".endc", ".end");
+  return { deck: lines.join("\n") + "\n", nodes: names, probes: probeNodes, vectors: vec };
+}
+var SCALES = /^(?:time|frequency|v-sweep|i-sweep|temp-sweep|res-sweep|sweep|index)$/i;
+function readWrdata(text2, vectors) {
+  const lines = String(text2).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) throw new Error("ngspice wrote no data");
+  if (/^[-+]?(?:\d|\.\d)/.test(lines[0])) throw new Error("ngspice wrote no column names (wr_vecnames), so the columns cannot be matched");
+  const names = lines.shift().split(/\s+/);
+  const rows = lines.map((l) => l.split(/\s+/).map(Number)).filter((r) => r.every(Number.isFinite));
+  if (!rows.length) throw new Error("ngspice wrote no numbers");
+  const width = rows[0].length;
+  if (rows.some((r) => r.length !== width)) throw new Error("ngspice rows have different lengths");
+  const scaleFirst = SCALES.test(names[0]) && !vectors.some((v) => v.toLowerCase() === names[0].toLowerCase());
+  const extra = width - names.length;
+  const layout = `columns named ${names.join(" ")} but ${width} numbers per row`;
+  if (!(extra === 0 || extra === 1 && scaleFirst)) throw new Error(`unexpected ngspice data layout: ${layout}`);
+  const shift = extra;
+  const at = (i) => i === 0 || !scaleFirst ? i : i + shift;
+  let by = "name";
+  let cols = vectors.map((v) => names.findIndex((n) => n.toLowerCase() === v.toLowerCase()));
+  const valueNames = names.length - (scaleFirst ? 1 : 0);
+  if (cols.some((c) => c < 0)) {
+    if (valueNames !== vectors.length) throw new Error(`ngspice data does not name ${vectors.filter((_, i) => cols[i] < 0).join(", ")}: ${layout}`);
+    cols = vectors.map((_, i) => (scaleFirst ? 1 : 0) + i);
+    by = "position";
+  }
+  return { names, rows, x: scaleFirst ? 0 : null, cols: cols.map(at), by };
+}
+var r4 = (v) => Number.isFinite(v) ? Number(v.toPrecision(4)) : v;
+function measure(type, data, probes) {
+  if (type !== "op" && data.x === null) throw new Error(`a ${type} result needs a scale column (time or frequency) and ngspice wrote none`);
+  const xs = data.rows.map((r) => data.x === null ? 0 : r[data.x]);
+  return Object.fromEntries(probes.map((p, i) => {
+    const ys = data.rows.map((r) => r[data.cols[i]]);
+    if (type === "op") return [p, { volts: r4(ys[ys.length - 1]) }];
+    if (type === "ac") {
+      let k = 0;
+      ys.forEach((y, j) => {
+        if (y > ys[k]) k = j;
+      });
+      const j3 = ys.findIndex((y, j) => j > k && y <= ys[k] - 3);
+      const below = ys.findIndex((y, j) => j < k && y >= ys[k] - 3);
+      return [p, { peak_db: r4(ys[k]), peak_hz: r4(xs[k]), f3db_hz: j3 > 0 ? r4(xs[j3 - 1] + (xs[j3] - xs[j3 - 1]) * ((ys[j3 - 1] - (ys[k] - 3)) / (ys[j3 - 1] - ys[j3]))) : null, ...below > 0 && k > 0 ? { low_f3db_hz: r4(xs[below]) } : {}, at_fstart_db: r4(ys[0]), at_fstop_db: r4(ys[ys.length - 1]) }];
+    }
+    let area = 0;
+    for (let j = 1; j < xs.length; j++) area += (ys[j] + ys[j - 1]) / 2 * (xs[j] - xs[j - 1]);
+    const span = xs[xs.length - 1] - xs[0];
+    const min = Math.min(...ys), max = Math.max(...ys), start = ys[0], end = ys[ys.length - 1];
+    let rise = null;
+    if (Math.abs(end - start) > 1e-9) {
+      const lo = start + 0.1 * (end - start), hi = start + 0.9 * (end - start), up = end > start;
+      const t10 = xs.find((_, j) => up ? ys[j] >= lo : ys[j] <= lo), t90 = xs.find((_, j) => up ? ys[j] >= hi : ys[j] <= hi);
+      if (t10 !== void 0 && t90 !== void 0) rise = r4(t90 - t10);
+    }
+    const tail = ys.filter((_, j) => xs[j] >= xs[0] + 0.8 * span);
+    return [p, { min: r4(min), max: r4(max), average: r4(span > 0 ? area / span : end), peak_to_peak: r4(max - min), final: r4(end), rise_10_90_s: rise, ripple_last20pct: r4(Math.max(...tail) - Math.min(...tail)) }];
+  }));
+}
+function ngspiceCommand(env = process.env, home = homedir2()) {
+  const p = env.NGSPICE_PATH;
+  if (p) return /\.m?js$/i.test(p) ? [process.execPath, [p]] : [p, []];
+  for (const f of [join3(home, "tools", "ngspice", "Spice64", "bin", "ngspice_con.exe"), "C:/Spice64/bin/ngspice_con.exe", "C:/Program Files/Spice64/bin/ngspice_con.exe"]) if (existsSync2(f)) return [f, []];
+  return ["ngspice", []];
+}
+var INSTALL_HINT = "ngspice is not installed: download the Windows zip from ngspice.sourceforge.io (Download > MS Windows, ngspice-NN_64.7z), unpack it into ~/tools/ngspice (so ~/tools/ngspice/Spice64/bin/ngspice_con.exe exists) or C:\\Spice64, or set NGSPICE_PATH to ngspice_con.exe (Linux: apt install ngspice; macOS: brew install ngspice)";
+function runNgspice(deckFile, dataFile, timeoutMs = 6e4, env = process.env) {
+  const [cmd, pre] = ngspiceCommand(env);
+  if (existsSync2(dataFile)) unlinkSync(dataFile);
+  return new Promise((resolve, reject2) => {
+    execFile(cmd, [...pre, "-b", deckFile], { timeout: timeoutMs, maxBuffer: 2e7, windowsHide: true }, (err, stdout, stderr) => {
+      if (err?.code === "ENOENT") return reject2(new Error(INSTALL_HINT));
+      const log2 = `${stdout ?? ""}
+${stderr ?? ""}`;
+      if (existsSync2(dataFile)) return resolve({ data: readFileSync3(dataFile, "utf8"), log: log2 });
+      const why = log2.split(/\r?\n/).filter((l) => /error|fatal|singular|not found|unknown/i.test(l)).slice(0, 6).join(" | ");
+      reject2(new Error(err?.killed ? `ngspice did not finish in ${timeoutMs / 1e3} s` : `ngspice wrote no results${why ? `: ${why}` : ""}`));
+    });
+  });
+}
+function circuitFromNets(netlist, parts, nets2) {
+  const wanted = new Set(nets2);
+  const pinsOf = /* @__PURE__ */ new Map();
+  for (const n of netlist.nets ?? []) for (const raw of n.pins ?? []) {
+    const [pin, label = ""] = String(raw).split(" "), ref = pin.replace(/-[^-]+$/, ""), num2 = pin.split("-").pop();
+    if (!pinsOf.has(ref)) pinsOf.set(ref, []);
+    pinsOf.get(ref).push({ num: num2, name: label.split("-").pop(), net: n.net });
+  }
+  const out = [], left = [], assumed = [];
+  for (const [ref, pins] of pinsOf) {
+    const touches = pins.some((p) => wanted.has(p.net));
+    if (!touches) continue;
+    const inside2 = pins.every((p) => wanted.has(p.net) || GROUND3.test(p.net));
+    const part = parts.find((p) => p.designator === ref) ?? {};
+    const text2 = `${part.name ?? ""} ${part.otherProperty?.Value ?? ""}`;
+    const kind = ref.match(/^[A-Za-z]+/)?.[0].toUpperCase();
+    if (!inside2 || pins.length !== 2 || !["R", "C", "L", "D", "LED", "FB"].includes(kind)) {
+      left.push({ ref, why: pins.length !== 2 ? `${pins.length} pins (an IC needs a model)` : !inside2 ? "has a pin on a net not in the list" : "not a two-pin passive or diode" });
+      continue;
+    }
+    const sorted = [...pins].sort((a, b) => a.num.localeCompare(b.num, "en", { numeric: true }));
+    if (kind === "D" || kind === "LED") {
+      const cathode = pins.find((p) => /^(?:K|C|CATHODE|-)$/i.test(p.name)), anode = pins.find((p) => /^(?:A|ANODE|\+)$/i.test(p.name));
+      const [an, ka] = cathode && anode && cathode !== anode ? [anode, cathode] : [sorted[1], sorted[0]];
+      if (!(cathode && anode)) assumed.push(`${ref}: pin 1 taken as the cathode (no A/K pin names)`);
+      out.push({ ref, type: "D", nodes: [an.net, ka.net], model: kind === "LED" || /LED/i.test(text2) ? "DLED" : /schottky|SS\d|BAT\d|SB\d|1N58/i.test(text2) ? "DSCHOTTKY" : "DGEN" });
+      continue;
+    }
+    const value = spiceValue(part.otherProperty?.Value) ?? spiceValue(part.name) ?? spiceValue(String(part.name ?? "").match(/\d+(?:\.\d+)?\s*(?:meg|[pnuµmkKMG])?[FHΩR]?/)?.[0]);
+    if (!value) {
+      left.push({ ref, why: `no value could be read ("${String(part.otherProperty?.Value ?? part.name ?? "").slice(0, 30)}")` });
+      continue;
+    }
+    out.push({ ref, type: kind === "FB" ? "L" : kind, nodes: [sorted[0].net, sorted[1].net], value });
+  }
+  return { parts: out, leftOut: left, assumed };
+}
+function plotHtml(title, type, data, probes) {
+  const esc5 = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const W = 640, H = 220, P = 40;
+  const logx = type === "ac";
+  const raw = data.rows.map((r) => r[data.x]);
+  const xs = raw.map((x) => logx ? Math.log10(x) : x);
+  const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+  const plots = probes.map((p, i) => {
+    const ys = data.rows.map((r) => r[data.cols[i]]);
+    let [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+    if (y1 - y0 < 1e-12) {
+      y0 -= 1;
+      y1 += 1;
+    }
+    const pts = xs.map((x, j) => `${(P + (x - x0) / (x1 - x0 || 1) * (W - 2 * P)).toFixed(1)},${(H - P - (ys[j] - y0) / (y1 - y0) * (H - 2 * P)).toFixed(1)}`).join(" ");
+    return `<h2>${esc5(p)} (${type === "ac" ? "dB" : "V"})</h2><svg width="${W}" height="${H}" role="img" aria-label="${esc5(p)}"><rect x="${P}" y="${P}" width="${W - 2 * P}" height="${H - 2 * P}" fill="none" stroke="#bbb"/><polyline fill="none" stroke="#1565c0" stroke-width="1.5" points="${pts}"/><text x="2" y="${P + 4}" font-size="11">${esc5(r4(y1))}</text><text x="2" y="${H - P}" font-size="11">${esc5(r4(y0))}</text><text x="${P}" y="${H - 8}" font-size="11">${esc5(r4(raw[0]))}${logx ? " Hz" : " s"}</text><text x="${W - P - 60}" y="${H - 8}" font-size="11">${esc5(r4(raw[raw.length - 1]))}${logx ? " Hz" : " s"}</text></svg>`;
+  }).join("\n");
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc5(title)}</title><style>body{font:14px system-ui,sans-serif;margin:24px}</style></head><body><h1>${esc5(title)}</h1><p>${type === "ac" ? "AC sweep, log frequency" : "Transient"}; ideal parts unless a model was given; no layout parasitics.</p>${plots}</body></html>`;
+}
+
+// src/freeroute.js
+import { execFile as execFile2 } from "node:child_process";
+import { existsSync as existsSync3, readFileSync as readFileSync4, readdirSync as readdirSync2, unlinkSync as unlinkSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join4 } from "node:path";
 function installed(home) {
-  const dir = join3(home, "tools", "freerouting");
+  const dir = join4(home, "tools", "freerouting");
   const list2 = (d) => {
     try {
       return readdirSync2(d);
@@ -42869,10 +43289,10 @@ function installed(home) {
     }
   };
   const jar = list2(dir).filter((n) => /^freerouting[-\d.]*\.jar$/i.test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).pop();
-  const java = list2(join3(dir, "java")).map((n) => join3(dir, "java", n, "bin", process.platform === "win32" ? "java.exe" : "java")).find((p) => existsSync2(p));
-  return { jar: jar && join3(dir, jar), java };
+  const java = list2(join4(dir, "java")).map((n) => join4(dir, "java", n, "bin", process.platform === "win32" ? "java.exe" : "java")).find((p) => existsSync3(p));
+  return { jar: jar && join4(dir, jar), java };
 }
-function routerCommand(env, dsn, ses, passes, home = homedir2(), opts = {}) {
+function routerCommand(env, dsn, ses, passes, home = homedir3(), opts = {}) {
   const local = installed(home);
   const jar = env.FREEROUTING_JAR || local.jar;
   if (!jar) throw new Error("FreeRouting is not set up: install Java, download the FreeRouting .jar from github.com/freerouting/freerouting/releases into ~/tools/freerouting, or set FREEROUTING_JAR to its path (FREEROUTING_JAVA if java is not on PATH).");
@@ -43022,13 +43442,13 @@ function cancelRouter() {
 function runRouter(dsn, ses, passes, timeoutMs, env = process.env, opts = {}) {
   const [cmd, args] = routerCommand(env, dsn, ses, passes, void 0, opts);
   if (active) return Promise.reject(new Error("a router run is already in progress: wait for it or cancel it (easyeda_pcb_freeroute_cancel)"));
-  if (existsSync2(ses)) unlinkSync(ses);
+  if (existsSync3(ses)) unlinkSync2(ses);
   return new Promise((resolve, reject2) => {
-    const child = execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 2e7, windowsHide: true }, (err, stdout, stderr) => {
+    const child = execFile2(cmd, args, { timeout: timeoutMs, maxBuffer: 2e7, windowsHide: true }, (err, stdout, stderr) => {
       const was = active;
       active = null;
       if (was?.cancelled) return reject2(new Error("FreeRouting was cancelled, nothing was imported"));
-      const out = existsSync2(ses) ? readFileSync3(ses, "utf8") : "";
+      const out = existsSync3(ses) ? readFileSync4(ses, "utf8") : "";
       if (out.includes("(session")) return resolve(out);
       const why = err?.code === "ENOENT" ? `"${cmd}" was not found: install Java or set FREEROUTING_JAVA` : err?.killed ? `no result after ${timeoutMs / 6e4} minutes` : `${err?.message ?? "it wrote no session file"}
 ${String(stderr || stdout).slice(-600)}`;
@@ -43227,16 +43647,16 @@ function netReport(all, { pairs = true } = {}) {
 }
 
 // src/index.js
-import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync, readdirSync as readdirSync3, unlinkSync as unlinkSync2 } from "node:fs";
+import { appendFileSync, existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync5, writeFileSync, readdirSync as readdirSync3, unlinkSync as unlinkSync3 } from "node:fs";
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { homedir as homedir3 } from "node:os";
-import { basename as basename2, join as join4 } from "node:path";
+import { homedir as homedir4 } from "node:os";
+import { basename as basename2, join as join5 } from "node:path";
 var BRIDGE_PORTS = [52741, 52742, 52743, 52744];
 var listed = String(process.env.EASYEDA_BRIDGE_PORTS ?? "").split(",").map(Number).filter((n) => n > 1024 && n < 65536);
 var PORTS = Number(process.env.EASYEDA_BRIDGE_PORT) ? [Number(process.env.EASYEDA_BRIDGE_PORT)] : listed.length ? listed : BRIDGE_PORTS;
 var PORT = PORTS[0];
 var TIMEOUT_MS = Number(process.env.EASYEDA_BRIDGE_TIMEOUT_MS) || 2e4;
-var LOG_FILE = process.env.EASYEDA_BRIDGE_LOG || join4(homedir3(), ".easyeda-bridge.log");
+var LOG_FILE = process.env.EASYEDA_BRIDGE_LOG || join5(homedir4(), ".easyeda-bridge.log");
 var log = (...a) => {
   const line = `[easyeda-bridge] ${a.join(" ").replace(/[\x00-\x1F\x7F]/g, "?").slice(0, 500)}`;
   console.error(line);
@@ -43246,11 +43666,11 @@ var log = (...a) => {
   } catch {
   }
 };
-var STATE_FILE = process.env.EASYEDA_STATE_FILE || join4(homedir3(), ".easyeda-bridge-state.json");
+var STATE_FILE = process.env.EASYEDA_STATE_FILE || join5(homedir4(), ".easyeda-bridge-state.json");
 function saveState(patch) {
   let cur = {};
   try {
-    cur = JSON.parse(readFileSync4(STATE_FILE, "utf8"));
+    cur = JSON.parse(readFileSync5(STATE_FILE, "utf8"));
   } catch {
   }
   try {
@@ -43266,12 +43686,12 @@ var listenError = null;
 var nextId = 1;
 var lastRejectLog = 0;
 var pending = /* @__PURE__ */ new Map();
-var PAIR_FILE = process.env.EASYEDA_PAIRING_FILE || join4(homedir3(), ".easyeda-bridge-pairing");
+var PAIR_FILE = process.env.EASYEDA_PAIRING_FILE || join5(homedir4(), ".easyeda-bridge-pairing");
 var PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 var normalizeCode = (s) => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 function loadPairingCode() {
   try {
-    const c2 = normalizeCode(readFileSync4(PAIR_FILE, "utf8"));
+    const c2 = normalizeCode(readFileSync5(PAIR_FILE, "utf8"));
     if (c2.length >= 12) return c2;
   } catch {
   }
@@ -43667,7 +44087,7 @@ var KEEPS_DRC = /* @__PURE__ */ new Set(["easyeda_schematic_save", "easyeda_pcb_
 var invalidateDrc = () => saveState({ lastDrc: null });
 var readState = () => {
   try {
-    return JSON.parse(readFileSync4(STATE_FILE, "utf8"));
+    return JSON.parse(readFileSync5(STATE_FILE, "utf8"));
   } catch {
     return {};
   }
@@ -43687,7 +44107,7 @@ async function assertCheckpointFor(kind) {
   const ck = readState()[kind === "pcb" ? "lastPcbCheckpoint" : "lastCheckpoint"];
   const age = Date.now() - Date.parse(ck?.at ?? "");
   if (ck?.doc && !(age >= -5e3 && age <= CHECKPOINT_MAX_MS[kind])) throw new Error(`the last ${kind === "pcb" ? "PCB " : ""}checkpoint is older than ${CHECKPOINT_MAX_MS[kind] / 6e4} minutes: take a fresh one (${kind === "pcb" ? "easyeda_pcb_checkpoint" : "easyeda_checkpoint"}); nothing was changed`);
-  if (ck?.doc && ck.file && !existsSync3(join4(BACKUP_DIR, ck.file))) throw new Error(`the checkpoint file ${ck.file} is gone from ${BACKUP_DIR}, so this change has no undo; take a fresh checkpoint; nothing was changed`);
+  if (ck?.doc && ck.file && !existsSync4(join5(BACKUP_DIR, ck.file))) throw new Error(`the checkpoint file ${ck.file} is gone from ${BACKUP_DIR}, so this change has no undo; take a fresh checkpoint; nothing was changed`);
   const uuid3 = await docUuid(kind);
   if (!ck?.doc || ck.doc !== uuid3)
     throw new Error(`the last ${kind === "pcb" ? "PCB " : ""}checkpoint is not of the ${kind === "pcb" ? "PCB" : "page"} open now, so this change has no undo; nothing was changed. Call ${kind === "pcb" ? "easyeda_pcb_checkpoint" : "easyeda_checkpoint"} first.`);
@@ -43705,10 +44125,10 @@ async function recordDrc(result) {
   const pcb = await docUuid("pcb").catch(() => void 0);
   saveState({ lastDrc: { at: (/* @__PURE__ */ new Date()).toISOString(), pcb, total: result.length, clearance: result.length - unconnected, unconnected } });
 }
-var partsCacheFile = () => join4(BACKUP_DIR, "parts-cache.json");
+var partsCacheFile = () => join5(BACKUP_DIR, "parts-cache.json");
 function readPartsCache() {
   try {
-    return JSON.parse(readFileSync4(partsCacheFile(), "utf8"));
+    return JSON.parse(readFileSync5(partsCacheFile(), "utf8"));
   } catch {
     return {};
   }
@@ -43824,7 +44244,7 @@ server.registerTool("easyeda_review_file", {
     if (/^[\\/]{2}/.test(path)) throw new Error("network paths are not read: copy the .enet to a local folder and give that path");
     const st = statSync2(path);
     if (!st.isFile() || st.size > 3e7) throw new Error("the file is missing, not a file, or larger than 30 MB");
-    const data = /\.net$/i.test(path) ? readKicadNet(readFileSync4(path, "utf8")) : readEnet(readFileSync4(path, "utf8"));
+    const data = /\.net$/i.test(path) ? readKicadNet(readFileSync5(path, "utf8")) : readEnet(readFileSync5(path, "utf8"));
     const review = reviewDesign(data.netlist, reconcileParts(data.parts, data.netlist.nets).parts);
     const extra = unconnectedFindings(data.unconnected);
     const findings = [...review.findings, ...extra];
@@ -43833,9 +44253,9 @@ server.registerTool("easyeda_review_file", {
     const merged = { ...review, findings, counts, checked: [...review.checked, "unconnected power and ground pins", "unconnected pins per part (info)"] };
     let file2;
     if (write_report) {
-      const dir = join4(BACKUP_DIR, "reports");
+      const dir = join5(BACKUP_DIR, "reports");
       mkdirSync2(dir, { recursive: true, mode: 448 });
-      file2 = join4(dir, `${safeName(basename2(path))}-review-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.html`);
+      file2 = join5(dir, `${safeName(basename2(path))}-review-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.html`);
       writeFileSync(file2, renderReport({ title: basename2(path), generated: (/* @__PURE__ */ new Date()).toISOString(), versions: { plugin: SERVER_VERSION, source: "netlist file" }, review: merged }));
     }
     return text(JSON.stringify({ source: basename2(path), components: data.components, nets: data.netlist.nets.length, unconnectedPins: data.unconnected.length, counts, ...merged, ...file2 ? { reportFile: file2 } : {} }));
@@ -43849,13 +44269,13 @@ server.registerTool("easyeda_verify_fab_package", {
   annotations: { readOnlyHint: false, destructiveHint: false }
 }, async ({ path, write_report = true }) => {
   try {
-    const where = path ?? join4(homedir3(), "Downloads");
+    const where = path ?? join5(homedir4(), "Downloads");
     const result = verifyFabPackage(loadPackage(where));
     let file2;
     if (write_report) {
-      const dir = join4(BACKUP_DIR, "reports");
+      const dir = join5(BACKUP_DIR, "reports");
       mkdirSync2(dir, { recursive: true, mode: 448 });
-      file2 = join4(dir, `fab-package-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.html`);
+      file2 = join5(dir, `fab-package-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.html`);
       writeFileSync(file2, renderFabReport(result, basename2(where)), { mode: 384 });
     }
     return text(JSON.stringify({ source: basename2(where), verdict: result.verdict, rows: result.rows, ...file2 ? { reportFile: file2 } : {}, note: "pin 1 is not checked: compare the report plots with the 3D preview at JLCPCB before paying" }));
@@ -43876,9 +44296,9 @@ server.registerTool("easyeda_review_report", {
     const d = readState().lastDrc;
     const title = String(info?.friendlyName ?? info?.name ?? "EasyEDA design");
     const html = renderReport({ title, generated: (/* @__PURE__ */ new Date()).toISOString(), versions: { plugin: SERVER_VERSION, extension: extensionVersion ?? "command line" }, review, dfm, drc: d ? { total: d.total, clearance: d.clearance, unconnected: d.unconnected } : void 0 });
-    const dir = join4(BACKUP_DIR, "reports");
+    const dir = join5(BACKUP_DIR, "reports");
     mkdirSync2(dir, { recursive: true, mode: 448 });
-    const file2 = join4(dir, `${safeName(title)}-review-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.html`);
+    const file2 = join5(dir, `${safeName(title)}-review-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.html`);
     writeFileSync(file2, html, { mode: 384 });
     return text(JSON.stringify({ file: file2, counts: review.counts, findings: review.findings.length, dfm: dfm?.summary, note: "a list of leads, not an approval" }));
   } catch (e) {
@@ -43921,9 +44341,9 @@ server.registerTool("easyeda_pcb_net_report", {
     const r = netReport({ tracks: all.tracks ?? [], vias: all.vias ?? [] });
     let file2;
     if (write_csv) {
-      const dir = join4(BACKUP_DIR, "reports");
+      const dir = join5(BACKUP_DIR, "reports");
       mkdirSync2(dir, { recursive: true, mode: 448 });
-      file2 = join4(dir, `net-lengths-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.csv`);
+      file2 = join5(dir, `net-lengths-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.csv`);
       writeFileSync(file2, r.csv, { mode: 384 });
     }
     return text(JSON.stringify({ nets: r.nets.length, longest: r.nets.slice(0, top), pairs: r.pairs, note: r.note, ...file2 ? { csvFile: file2 } : {} }));
@@ -44077,7 +44497,7 @@ function readLocal(path, re, what, max = 5e6) {
   if (/^[\\/]{2}/.test(path)) throw new Error("network paths are not read: copy the file to a local folder and give that path");
   const st = statSync2(path);
   if (!st.isFile() || st.size > max) throw new Error("the file is missing, not a file, or too large");
-  return readFileSync4(path, "utf8");
+  return readFileSync5(path, "utf8");
 }
 var nowStamp = () => (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
 server.registerTool("easyeda_board_manifest", {
@@ -44096,9 +44516,9 @@ server.registerTool("easyeda_board_manifest", {
     const manifest = boardManifest(netlist, parts, { project });
     let file2;
     if (write) {
-      const dir = join4(BACKUP_DIR, "manifests");
+      const dir = join5(BACKUP_DIR, "manifests");
       mkdirSync2(dir, { recursive: true, mode: 448 });
-      file2 = join4(dir, `${safeName(project ?? "board")}-board-manifest.json`);
+      file2 = join5(dir, `${safeName(project ?? "board")}-board-manifest.json`);
       writeFileSync(file2, JSON.stringify(manifest, null, 2), { mode: 384 });
     }
     return text(JSON.stringify({ ...file2 ? { file: file2 } : {}, parts: manifest.parts.length, mcus: manifest.mcus, rails: manifest.rails, buses: manifest.buses, mcuPins: manifest.mcuPins.length, note: manifest.note }));
@@ -44166,12 +44586,124 @@ server.registerTool("easyeda_bom_report", {
     const { parts } = await netsAndParts();
     const lines = bomLines(parts);
     const generated = (/* @__PURE__ */ new Date()).toISOString();
-    const dir = join4(BACKUP_DIR, "reports");
+    const dir = join5(BACKUP_DIR, "reports");
     mkdirSync2(dir, { recursive: true, mode: 448 });
-    const base = join4(dir, `bom-${nowStamp()}`);
+    const base = join5(dir, `bom-${nowStamp()}`);
     writeFileSync(`${base}.html`, bomHtml(lines, { title: "Bill of materials", generated }), { mode: 384 });
     writeFileSync(`${base}.bom.json`, JSON.stringify({ generated, lines }), { mode: 384 });
     return text(JSON.stringify({ html: `${base}.html`, snapshot: `${base}.bom.json`, lines: lines.length, parts: parts.length, withoutLcsc: lines.filter((l) => !l.lcsc).flatMap((l) => l.refs), ...earlier ? { compare: bomCompare(earlier, { generated, lines }) } : {} }));
+  } catch (e) {
+    return { ...text(e.message), isError: true };
+  }
+});
+var simPart = external_exports.object({
+  ref: external_exports.string().min(1).max(21),
+  type: external_exports.enum(["R", "C", "L", "D", "V", "I"]),
+  nodes: external_exports.array(external_exports.string().min(1).max(40)).length(2),
+  value: external_exports.string().max(400).optional(),
+  model: external_exports.enum(["DGEN", "DSCHOTTKY", "DLED"]).optional()
+});
+server.registerTool("easyeda_simulate", {
+  description: 'Simulate a circuit with ngspice (installed by the user; NGSPICE_PATH or ~/tools/ngspice): operating point, transient or AC sweep. The circuit is either given as parts (R, C, L, D, V, I with two nodes and a value: works with no EasyEDA) or taken from schematic nets (nets: two-pin resistors, capacitors, inductors, ferrite beads and diodes wholly on those nets; ICs and parts reaching other nets are left out and named) plus the sources and loads you add in parts. Returns measurements per probe net: tran min/max/average/final/10-90 % rise/ripple over the last 20 %; ac peak and -3 dB frequency; op volts. Also writes the SPICE deck, the data and an HTML plot under ~/easyeda-backups/sim. Ideal parts unless a diode model is chosen; no layout parasitics; regulators, MOSFETs and ICs need vendor models (not yet supported). Sources: "DC 5", "DC 0 AC 1", "PULSE(v1 v2 delay rise fall width period)", "SIN(offset amplitude freq)", "PWL(t1 v1 t2 v2 ...)". Ground is 0 or GND.',
+  inputSchema: {
+    parts: external_exports.array(simPart).max(200).optional().describe("parts of the circuit, or the sources and loads added to the schematic nets"),
+    nets: external_exports.array(external_exports.string().min(1).max(40)).max(40).optional().describe("schematic nets whose passives are simulated (EasyEDA must be connected)"),
+    analysis: external_exports.discriminatedUnion("type", [
+      external_exports.object({ type: external_exports.literal("op") }),
+      external_exports.object({ type: external_exports.literal("tran"), stop_s: external_exports.number().positive().max(10), step_s: external_exports.number().positive().optional() }),
+      external_exports.object({ type: external_exports.literal("ac"), fstart_hz: external_exports.number().positive(), fstop_hz: external_exports.number().positive().max(1e10), points: external_exports.number().int().min(5).max(500).optional() })
+    ]),
+    probes: external_exports.array(external_exports.string().min(1).max(40)).min(1).max(12).describe("nets to measure"),
+    timeout_s: external_exports.number().int().min(5).max(600).optional().describe("ngspice time limit (default 60)")
+  },
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async ({ parts = [], nets: simNets, analysis, probes, timeout_s = 60 }) => {
+  try {
+    let fromSchematic;
+    if (simNets?.length) {
+      const { netlist, parts: sch } = await netsAndParts();
+      const known = new Set((netlist.nets ?? []).map((n) => n.net));
+      const missing = simNets.filter((n) => !known.has(n));
+      if (missing.length) throw new Error(`net(s) not in the schematic: ${missing.join(", ")}`);
+      fromSchematic = circuitFromNets(netlist, sch, simNets);
+      const clash = [...fromSchematic.parts, ...fromSchematic.leftOut].filter((p) => parts.some((q) => q.ref.toUpperCase() === p.ref.toUpperCase())).map((p) => p.ref);
+      if (clash.length) throw new Error(`added parts reuse schematic names ${clash.join(", ")}: name them differently (for example VSRC, RLOAD)`);
+    }
+    const circuit = { parts: [...fromSchematic?.parts ?? [], ...parts] };
+    const dir = join5(BACKUP_DIR, "sim");
+    mkdirSync2(dir, { recursive: true, mode: 448 });
+    const base = join5(dir, `sim-${nowStamp()}`);
+    const built = buildDeck(circuit, analysis, probes, `${base}.dat`, `easyeda_simulate ${analysis.type}`);
+    writeFileSync(`${base}.cir`, built.deck, { mode: 384 });
+    const limits = "ideal parts unless a model was chosen; no layout parasitics; check against the datasheet before trusting a margin";
+    const info = { deck: `${base}.cir`, parts: circuit.parts.map((p) => p.ref), ...fromSchematic ? { leftOut: fromSchematic.leftOut, assumed: fromSchematic.assumed } : {} };
+    let run2;
+    try {
+      run2 = await runNgspice(`${base}.cir`, `${base}.dat`, timeout_s * 1e3);
+    } catch (e) {
+      if (e.message === INSTALL_HINT) return text(JSON.stringify({ ran: false, ...info, why: INSTALL_HINT, next: "install ngspice and run again; the deck above can also be opened in ngspice by hand" }));
+      throw new Error(`${e.message} (deck kept at ${base}.cir)`);
+    }
+    const data = readWrdata(run2.data, built.vectors);
+    const results = measure(analysis.type, data, probes);
+    const plot = analysis.type === "op" ? void 0 : `${base}.html`;
+    if (plot) writeFileSync(plot, plotHtml(`Simulation ${analysis.type}: ${probes.join(", ")}`, analysis.type, data, probes), { mode: 384 });
+    return text(JSON.stringify({ ran: true, analysis: analysis.type, results, points: data.rows.length, ...plot ? { plot } : {}, data: `${base}.dat`, ...data.by === "position" ? { columns: `matched by position; ngspice named them ${data.names.join(" ")}` } : {}, ...info, limits }));
+  } catch (e) {
+    return { ...text(e.message), isError: true };
+  }
+});
+server.registerTool("easyeda_power_tree", {
+  description: "Power tree of the open schematic: rails (voltage from the name: 3V3, 5V, VBUS), the regulators between them (found by part name or by VIN/VOUT pins; LDO, switcher or charger) and an indented tree from the inputs. With loads (mA per rail) it adds the current budget: what each regulator delivers and draws (switchers by efficiency), LDO dissipation, a rough junction temperature for SOT-223/SOT-89/SOT-23 parts, and findings: over the rated current, over 80 % of it, below dropout, too hot, more than 500 mA from USB. Read-only.",
+  inputSchema: {
+    loads: external_exports.record(external_exports.string().max(40), external_exports.number().min(0).max(1e5)).optional().describe('mA drawn by the parts on each rail, e.g. {"3V3": 250, "1V8": 40}'),
+    efficiency: external_exports.number().min(0.3).max(1).optional().describe("switcher efficiency (default 0.85)"),
+    ambient_c: external_exports.number().min(-40).max(125).optional().describe("ambient temperature for the junction estimate (default 25)")
+  },
+  annotations: { readOnlyHint: true }
+}, async ({ loads, efficiency, ambient_c }) => {
+  try {
+    const { netlist, parts } = await netsAndParts();
+    return text(JSON.stringify(powerTree(netlist, parts, { loads, efficiency, ambient_c })));
+  } catch (e) {
+    return { ...text(e.message), isError: true };
+  }
+});
+var readRevisionFile = (path) => {
+  const raw = readLocal(path, /\.(?:enet|net|netlist\.json)$/i, "a .netlist.json snapshot, an EasyEDA .enet or a KiCad .net file");
+  if (/\.netlist\.json$/i.test(path)) {
+    const j = JSON.parse(raw);
+    if (!j?.snapshot?.nets || !j?.snapshot?.parts) throw new Error(`${basename2(path)} is not a snapshot written by easyeda_netlist_diff`);
+    return { snapshot: j.snapshot, from: j.generated ?? basename2(path) };
+  }
+  const d = /\.net$/i.test(path) ? readKicadNet(raw) : readEnet(raw);
+  return { snapshot: netlistSnapshot(d.netlist, d.parts), from: basename2(path) };
+};
+server.registerTool("easyeda_netlist_diff", {
+  description: "What changed between two revisions: parts added, removed or changed (value, LCSC, footprint), nets renamed (same pins, new name), added or removed, pins moved to another net, pins newly connected or left open. Without before: snapshots the open schematic to ~/easyeda-backups/netlists (a .netlist.json) and, with compare_with, compares it against an earlier snapshot. With before and after: compares two files (.netlist.json, EasyEDA .enet, KiCad .net) with no EasyEDA needed. Unnamed nets (N$12) are matched by their pins, so renumbering between exports is not a change.",
+  inputSchema: {
+    compare_with: external_exports.string().min(5).max(500).optional().describe("earlier snapshot or netlist file to compare the open schematic against"),
+    before: external_exports.string().min(5).max(500).optional().describe("older file (offline mode, with after)"),
+    after: external_exports.string().min(5).max(500).optional().describe("newer file (offline mode, with before)")
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false }
+}, async ({ compare_with, before, after }) => {
+  try {
+    if (before || after) {
+      if (!(before && after)) throw new Error("give both before and after, or neither");
+      if (compare_with) throw new Error("compare_with is for the open schematic; with before and after leave it out");
+      const [a, b] = [readRevisionFile(before), readRevisionFile(after)];
+      return text(JSON.stringify({ before: a.from, after: b.from, ...diffNetlists(a.snapshot, b.snapshot) }));
+    }
+    const earlier = compare_with ? readRevisionFile(compare_with) : void 0;
+    const { netlist, parts } = await netsAndParts();
+    const snapshot = netlistSnapshot(netlist, parts);
+    const generated = (/* @__PURE__ */ new Date()).toISOString();
+    const dir = join5(BACKUP_DIR, "netlists");
+    mkdirSync2(dir, { recursive: true, mode: 448 });
+    const file2 = join5(dir, `net-${nowStamp()}.netlist.json`);
+    writeFileSync(file2, JSON.stringify({ generated, snapshot }), { mode: 384 });
+    return text(JSON.stringify({ snapshot: file2, parts: Object.keys(snapshot.parts).length, nets: Object.keys(snapshot.nets).length, ...earlier ? { compared_with: earlier.from, ...diffNetlists(earlier.snapshot, snapshot) } : { next: "keep this file; after the next revision run again with compare_with set to it" } }));
   } catch (e) {
     return { ...text(e.message), isError: true };
   }
@@ -44228,7 +44760,7 @@ server.registerTool("easyeda_schematic_delete_all", {
     return { ...text(e.message), isError: true };
   }
 });
-var BACKUP_DIR = process.env.EASYEDA_BACKUP_DIR || join4(homedir3(), "easyeda-backups");
+var BACKUP_DIR = process.env.EASYEDA_BACKUP_DIR || join5(homedir4(), "easyeda-backups");
 var safeName = (s) => String(s).replace(/[^\w.-]+/g, "_").slice(0, 60);
 var validBackupName = (n) => /^[\w.-]{1,160}$/.test(n) && !n.includes("..");
 var KEEP = Math.max(1, Number(process.env.EASYEDA_BACKUP_KEEP) || 30);
@@ -44237,7 +44769,7 @@ var oldestFirst = (a, b) => stamp(a).localeCompare(stamp(b)) || a.localeCompare(
 function prune(prefix2, ext) {
   try {
     const old = readdirSync3(BACKUP_DIR).filter((f) => f.startsWith(prefix2) && f.endsWith(ext)).sort(oldestFirst).slice(0, -KEEP);
-    for (const f of old) unlinkSync2(join4(BACKUP_DIR, f));
+    for (const f of old) unlinkSync3(join5(BACKUP_DIR, f));
   } catch (e) {
     log(`backup cleanup: ${e.message}`);
   }
@@ -44267,7 +44799,7 @@ server.registerTool("easyeda_checkpoint", {
     const { source, document } = await call("document_source", {}, CHECK_MS);
     mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
     const name = `${safeName(document?.uuid ?? "page")}-${safeName(label ?? "checkpoint")}-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.esch`;
-    writeFileSync(join4(BACKUP_DIR, name), source, { mode: 384 });
+    writeFileSync(join5(BACKUP_DIR, name), source, { mode: 384 });
     prune(`${safeName(document?.uuid ?? "page")}-`, ".esch");
     saveState({ lastCheckpoint: { at: (/* @__PURE__ */ new Date()).toISOString(), file: name, doc: document?.uuid } });
     return text(JSON.stringify({ file: name, dir: BACKUP_DIR, bytes: source.length }));
@@ -44283,7 +44815,7 @@ server.registerTool("easyeda_restore_checkpoint", {
   try {
     if (!file2) return text(JSON.stringify({ dir: BACKUP_DIR, checkpoints: listBackups(".esch") }));
     if (!validBackupName(file2) || !file2.endsWith(".esch")) throw new Error("invalid checkpoint name");
-    const source = readFileSync4(join4(BACKUP_DIR, file2), "utf8");
+    const source = readFileSync5(join5(BACKUP_DIR, file2), "utf8");
     const expectUuid = await assertSameDocument(file2, "document_source");
     invalidateDrc();
     markSchDirty();
@@ -44348,7 +44880,7 @@ server.registerTool("easyeda_pcb_route_checked", {
       const { source, document } = await call("pcb_document_source", {}, CHECK_MS);
       mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
       saved = `${safeName(document?.uuid ?? "pcb")}-before-route-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.epcb`;
-      writeFileSync(join4(BACKUP_DIR, saved), source, { mode: 384 });
+      writeFileSync(join5(BACKUP_DIR, saved), source, { mode: 384 });
       prune(`${safeName(document?.uuid ?? "pcb")}-`, ".epcb");
       saveState({ lastPcbCheckpoint: { at: (/* @__PURE__ */ new Date()).toISOString(), file: saved, doc: document?.uuid } });
     }
@@ -44372,7 +44904,7 @@ server.registerTool("easyeda_pcb_fix_drc", {
     const { source, document } = await call("pcb_document_source", {}, CHECK_MS);
     mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
     const saved = `${safeName(document?.uuid ?? "pcb")}-before-fixdrc-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.epcb`;
-    writeFileSync(join4(BACKUP_DIR, saved), source, { mode: 384 });
+    writeFileSync(join5(BACKUP_DIR, saved), source, { mode: 384 });
     prune(`${safeName(document?.uuid ?? "pcb")}-`, ".epcb");
     saveState({ lastPcbCheckpoint: { at: (/* @__PURE__ */ new Date()).toISOString(), file: saved, doc: document?.uuid } });
     let drc = await call("drc", {}, LONG_MS);
@@ -44446,12 +44978,12 @@ server.registerTool("easyeda_pcb_freeroute", {
     const { source, document } = await call("pcb_document_source", {}, CHECK_MS);
     mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
     const base = `${safeName(document?.uuid ?? "pcb")}-before-freeroute-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}`;
-    writeFileSync(join4(BACKUP_DIR, `${base}.epcb`), source, { mode: 384 });
+    writeFileSync(join5(BACKUP_DIR, `${base}.epcb`), source, { mode: 384 });
     prune(`${safeName(document?.uuid ?? "pcb")}-`, ".epcb");
     saveState({ lastPcbCheckpoint: { at: (/* @__PURE__ */ new Date()).toISOString(), file: `${base}.epcb`, doc: document?.uuid } });
     const { dsn: exported } = await call("pcb_export_dsn", {}, LONG_MS);
     if (!exported) throw new Error("EasyEDA returned no DSN file");
-    const dsnFile = join4(BACKUP_DIR, `${base}.dsn`);
+    const dsnFile = join5(BACKUP_DIR, `${base}.dsn`);
     writeFileSync(dsnFile, exported, { mode: 384 });
     const inner = describeDsn(exported).layers.slice(1, -1).map((l) => l.name);
     if (!export_only && !planes && inner.length) throw new Error(`nothing routed: EasyEDA exported ${inner.join(", ")} as routing layers, so the router would cut up any copper plane there. Pass planes, e.g. {"${inner[0]}":"GND"}, or planes {} to route on every layer.`);
@@ -44470,7 +45002,7 @@ server.registerTool("easyeda_pcb_freeroute", {
     const keepouts = { fromUnnettedHoles: auto.keep.length, skippedNettedHoles: auto.skipped.length, ...keep_routed ? { keptRouted: protectedWiring.kept } : {}, ...autoNote ? { note: autoNote } : {} };
     writeFileSync(dsnFile, dsn, { mode: 384 });
     if (export_only) return text(JSON.stringify({ exported: `${base}.dsn`, ...describeDsn(dsn), keepouts, check: "Inner plane layers should not be plain signal layers, wires should be 0 on an unrouted board, and the boundary should match the outline." }));
-    const ses = await runRouter(dsnFile, join4(BACKUP_DIR, `${base}.ses`), passes, minutes * 6e4, process.env, { optimize, threads });
+    const ses = await runRouter(dsnFile, join5(BACKUP_DIR, `${base}.ses`), passes, minutes * 6e4, process.env, { optimize, threads });
     const now = await call("pcb_document_info", {}, CHECK_MS);
     if (document?.uuid && now?.uuid !== document.uuid) throw new Error(`a different PCB is open now, nothing imported; the routed session is ${base}.ses`);
     invalidateDrc();
@@ -44500,9 +45032,9 @@ server.registerTool("easyeda_pcb_freeroute", {
         const again = await call("pcb_export_dsn", {}, LONG_MS);
         if (!again.dsn) throw new Error(`EasyEDA returned no DSN file for route ${round3 + 1}`);
         const fitted2 = fitClearance(addPlanes(again.dsn, planes ?? {}));
-        const retryFile = join4(BACKUP_DIR, `${base}-retry${round3}.dsn`);
+        const retryFile = join5(BACKUP_DIR, `${base}-retry${round3}.dsn`);
         writeFileSync(retryFile, keepFromHoles(edge_mm ? keepFromEdge(fitted2, edge_mm) : fitted2, [...holes ?? [], ...auto.keep, ...extra], edge_mm ?? 0.3), { mode: 384 });
-        const ses2 = await runRouter(retryFile, join4(BACKUP_DIR, `${base}-retry${round3}.ses`), passes, minutes * 6e4, process.env, { optimize, threads });
+        const ses2 = await runRouter(retryFile, join5(BACKUP_DIR, `${base}-retry${round3}.ses`), passes, minutes * 6e4, process.env, { optimize, threads });
         const now2 = await call("pcb_document_info", {}, CHECK_MS);
         if (document?.uuid && now2?.uuid !== document.uuid) throw new Error(`a different PCB is open now, nothing imported; the routed session is ${base}-retry${round3}.ses`);
         invalidateDrc();
@@ -44533,7 +45065,7 @@ server.registerTool("easyeda_pcb_checkpoint", {
     const { source, document } = await call("pcb_document_source", {}, CHECK_MS);
     mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
     const name = `${safeName(document?.uuid ?? "pcb")}-${safeName(label ?? "checkpoint")}-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.epcb`;
-    writeFileSync(join4(BACKUP_DIR, name), source, { mode: 384 });
+    writeFileSync(join5(BACKUP_DIR, name), source, { mode: 384 });
     prune(`${safeName(document?.uuid ?? "pcb")}-`, ".epcb");
     saveState({ lastPcbCheckpoint: { at: (/* @__PURE__ */ new Date()).toISOString(), file: name, doc: document?.uuid } });
     return text(JSON.stringify({ file: name, dir: BACKUP_DIR, bytes: source.length }));
@@ -44549,7 +45081,7 @@ server.registerTool("easyeda_pcb_restore_checkpoint", {
   try {
     if (!file2) return text(JSON.stringify({ dir: BACKUP_DIR, checkpoints: listBackups(".epcb") }));
     if (!validBackupName(file2) || !file2.endsWith(".epcb")) throw new Error("invalid checkpoint name");
-    const source = readFileSync4(join4(BACKUP_DIR, file2), "utf8");
+    const source = readFileSync5(join5(BACKUP_DIR, file2), "utf8");
     const expectUuid = await assertSameDocument(file2, "pcb_document_source");
     invalidateDrc();
     return text(JSON.stringify(await call("pcb_set_document_source", { source, expectUuid }, CHECK_MS)));
@@ -44578,7 +45110,7 @@ server.registerTool("easyeda_pcb_set_net_width", {
     } catch {
       pcb = void 0;
     }
-    writeFileSync(join4(BACKUP_DIR, file2), JSON.stringify({ pcb, snapshot }), { mode: 384 });
+    writeFileSync(join5(BACKUP_DIR, file2), JSON.stringify({ pcb, snapshot }), { mode: 384 });
     prune(`rules-${safeName(args.profile ?? "Power")}-`, ".rules.json");
     invalidateDrc();
     const { before, ...result } = await call("pcb_set_net_width", args, CHECK_MS);
@@ -44602,7 +45134,7 @@ server.registerTool("easyeda_pcb_restore_design_rules", {
   try {
     if (!file2) return text(JSON.stringify({ dir: BACKUP_DIR, backups: listBackups(".rules.json") }));
     if (!validBackupName(file2) || !file2.endsWith(".rules.json")) throw new Error("invalid backup name");
-    const raw = JSON.parse(readFileSync4(join4(BACKUP_DIR, file2), "utf8"));
+    const raw = JSON.parse(readFileSync5(join5(BACKUP_DIR, file2), "utf8"));
     const saved = raw?.snapshot ?? raw;
     if (raw?.pcb) {
       const now = await docUuid("pcb");

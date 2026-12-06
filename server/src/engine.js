@@ -81,19 +81,19 @@ export function ohms(v) {
 // Test-point parts by LCSC number: their names ("5019") and designators do not say "test point". C238131 = Keystone 5019, placed by easyeda_test_points.
 export const TEST_POINT_LCSC = new Set(['C238131', 'C5199798']);
 const RES = ['R', 'RN', 'RP'];
-const REG_RE = /AMS1117|LD1117|NCP1117|LM1117|AP2112|LDO|XC6206|ME6211|RT9013|TLV7\d+|LP5907|MCP170\d|HT73\d+|MIC52\d+|TPS[567]\w+|MP[12]\d{3}|SY80\w+|LM2596|TP4056|BQ2[45]\w+|buck|boost|DC-?DC/i;
+export const REG_RE = /AMS1117|LD1117|NCP1117|LM1117|AP2112|LDO|XC6206|ME6211|RT9013|TLV7\d+|LP5907|MCP170\d|HT73\d+|MIC52\d+|TPS[567]\w+|MP[12]\d{3}|SY80\w+|LM2596|TP4056|BQ2[45]\w+|buck|boost|DC-?DC/i;
 // F-22: a regulator is also known by its pins: named VIN/IN and VOUT/OUT pins on two different rails (an unnamed or new part)
 const IN_PIN = /^(?:VIN\d*|IN|VI)$/i, OUT_PIN = /^(?:VOUT\d*|OUT|VO)$/i;
-function regulatorPins(d, ref) {
+export function regulatorPins(d, ref) {
   const pins = [...(d.byPart.get(ref) ?? new Map())];
   const ins = [...new Set(pins.filter(([pin]) => IN_PIN.test(d.pinName.get(`${ref}-${pin}`) ?? '')).map(([, n]) => n))];
   const outs = [...new Set(pins.filter(([pin]) => OUT_PIN.test(d.pinName.get(`${ref}-${pin}`) ?? '')).map(([, n]) => n))];
   return { vin: ins.find(n => d.isRail(n)), vout: outs.find(n => d.isRail(n) && !ins.includes(n)) };
 }
-const isRegulator = (d, p) => REG_RE.test(p.text) || (['U', 'IC'].includes(p.kind) && (() => { const r = regulatorPins(d, p.designator); return !!(r.vin && r.vout); })());
+export const isRegulator = (d, p) => REG_RE.test(p.text) || (['U', 'IC'].includes(p.kind) && (() => { const r = regulatorPins(d, p.designator); return !!(r.vin && r.vout); })());
 // LDO dropout near rated current (typical values from the datasheets); unknown parts are not judged
 // Only parts whose dropout is well known; a lower figure misses a few cases rather than raising false warnings.
-const LDO_DROPOUT = [[/AMS1117|LM1117|LD1117|NCP1117/i, 1.1], [/AP2112/i, 0.25], [/XC6206/i, 0.25], [/ME6211/i, 0.1], [/RT9013/i, 0.25], [/LP5907/i, 0.12], [/MCP170\d/i, 0.35]];
+export const LDO_DROPOUT = [[/AMS1117|LM1117|LD1117|NCP1117/i, 1.1], [/AP2112/i, 0.25], [/XC6206/i, 0.25], [/ME6211/i, 0.1], [/RT9013/i, 0.25], [/LP5907/i, 0.12], [/MCP170\d/i, 0.35]];
 const ESD_RE = /TVS|ESD|USBLC|PRTR|SRV05|PESD|TPD\d|IP4\d|NUP\d|RCLAMP|SMBJ/i;
 
 const F = (severity, rule, where, message, fix, evidence) => ({ severity, rule, where, message, fix, ...(evidence ? { evidence } : {}) });
