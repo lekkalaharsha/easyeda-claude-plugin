@@ -1,0 +1,37 @@
+# Never tracked: dependencies, builds, secrets, local files and your own designs.
+node_modules/
+extension/build/dist/
+*.eext
+*.log
+debug.log
+.env
+.env.*
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+*.tmp
+.vscode/*.local*
+
+# Work output of this project (kept on this machine only)
+reports/
+research_notes/
+easyeda-plugin/evals/results/
+easyeda-plugin/evals-pcbbench/
+
+# EasyEDA designs and router files must never be committed: they are somebody's product.
+# (Checkpoints and router files are written to ~/easyeda-backups, outside the repository.)
+*.epcb
+*.eprj
+*.eprj2
+*.eprj3
+*.enet
+*.dsn
+*.ses
+*.gbr
+*.drl
+*.zip
+easyeda-backups/
+# pairing code and tokens
+*pairing-code*
+*.pairing
+*.token

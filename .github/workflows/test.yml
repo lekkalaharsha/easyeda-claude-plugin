@@ -1,0 +1,62 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extension - install, type-check, unit tests, handler tests, package
+        working-directory: extension
+        run: |
+          npm ci
+          npx tsc --noEmit
+          node --experimental-strip-types --no-warnings test/parse.test.ts
+          node test/handlers.test.mjs
+          mkdir -p build/dist
+          npm run build
+
+      - name: Server - hook, unit and end-to-end bridge tests (also rebuilds the bundled server)
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+
+      - name: Release file list (every tracked file is classified release or internal)
+        run: node scripts/release-files.test.mjs && node scripts/release-files.mjs
+
+      - name: Pre-commit check script (private strings, version agreement)
+        run: node scripts/precommit-check.test.mjs
+      - name: Public export test
+        run: node scripts/export-public.test.mjs
+
+      - name: Review benchmark
+        run: node benchmarks/review_bench.mjs
+
+      - name: Eval hook wrapper
+        run: node benchmarks/eval-hook.test.js
+
+      - name: Bundled server and tool list are committed up to date
+        if: runner.os == 'Linux'
+        run: git diff --exit-code -- easyeda-plugin/server/index.mjs easyeda-plugin/server/cli-handlers.js easyeda-plugin/evals/mocks/easyeda/_tools.json
+
+      - name: Extension package
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-bridge-eext
+          path: extension/build/dist/*.eext

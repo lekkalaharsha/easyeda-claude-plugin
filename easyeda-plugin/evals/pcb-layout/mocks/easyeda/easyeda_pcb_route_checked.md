@@ -1,0 +1,1 @@
+{"verdict": "clean", "routerSaid": {"routed": 5, "total": 5, "failedNets": []}, "drc": {"total": 0, "clearance": 0, "unconnected": 0}, "unconnectedAt": [], "violations": [], "hints": [], "checkpoint": "pcb1-before-route.epcb"}

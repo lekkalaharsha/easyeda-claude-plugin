@@ -1,0 +1,2723 @@
+{
+  "tools": [
+    {
+      "name": "easyeda_project_info",
+      "description": "Current EasyEDA project: name and its boards/schematics/PCBs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_components",
+      "description": "Parts of all schematic pages and schematics in the project: designator, value, part numbers, footprint, primitiveId, position. Short list, paged; duplicateDesignators warns when two different parts share a name (e.g. a second schematic). full: true returns every raw record (very large).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "description": "designator prefix (\"U\") or exact list (\"U2,C14\")",
+            "type": "string",
+            "maxLength": 400
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "full": {
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_nets",
+      "description": "All schematic nets from the netlist: [{net, pins: [\"U1-3\", ...]}]. A net with one pin is usually an unconnected pin. On EasyEDA 3.x returns {source: \"geometry\", nets, unconnected}: read `unconnected` for floating pins (pins under a no-connect marker are excluded).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "debug": {
+            "description": "also return raw pins and wires per page (diagnostics)",
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_erc_run",
+      "description": "Run schematic electrical rules check (opens the schematic). Returns [{type, rule, primitives, net}] (empty = clean).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_drc_run",
+      "description": "Run PCB design rules check (opens the project PCB if needed). Returns violations as {type, rule, objects}. EasyEDA 3.x gives no locations; look at easyeda_canvas_image / the EasyEDA DRC panel to find them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_bom_generate",
+      "description": "Generate the bill of materials as CSV text.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_search_device",
+      "description": "Find devices. Prefer lcsc (exact LCSC numbers, the only reliable path on EasyEDA 3.x; keyword search is broken there). Returns devices with uuid + libraryUuid to pass to easyeda_schematic_create_component.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "description": "search text, e.g. \"STM32F103\" or \"100nF 0402\"",
+            "type": "string"
+          },
+          "lcsc": {
+            "description": "exact LCSC part number(s), comma-separated, e.g. \"C51118\"; preferred when known",
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_create_component",
+      "description": "Place a library device on the open schematic page. Returns primitiveId, designator and pins (number, name, x, y). Units: 10 mil; keep parts >= 300 units apart.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "description": "uuid from easyeda_schematic_search_device"
+          },
+          "libraryUuid": {
+            "type": "string",
+            "description": "libraryUuid from easyeda_schematic_search_device"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "rotation": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "number",
+                "const": 90
+              },
+              {
+                "type": "number",
+                "const": 180
+              },
+              {
+                "type": "number",
+                "const": 270
+              }
+            ]
+          }
+        },
+        "required": [
+          "uuid",
+          "libraryUuid",
+          "x",
+          "y"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_get_pins",
+      "description": "List the pins (number, name, x, y) of a placed component.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "primitiveId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "primitiveId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_modify_component",
+      "description": "Change properties of a placed schematic part: designator (fix \"R?\", rename U4 -> J1), part numbers, position, BOM flag, or otherProperty such as {\"Value\": \"10k\"}. Pass only fields to change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "primitiveId": {
+            "type": "string"
+          },
+          "designator": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "manufacturerId": {
+            "type": "string"
+          },
+          "supplier": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "rotation": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "number",
+                "const": 90
+              },
+              {
+                "type": "number",
+                "const": 180
+              },
+              {
+                "type": "number",
+                "const": 270
+              }
+            ]
+          },
+          "addIntoBom": {
+            "type": "boolean"
+          },
+          "otherProperty": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        },
+        "required": [
+          "primitiveId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_create_pin_net",
+      "description": "Connect one pin to a named net by drawing a short labelled stub wire out of the pin. Pins sharing a net name are connected. Preferred way to wire a schematic.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "primitiveId": {
+            "type": "string"
+          },
+          "pinNumber": {
+            "description": "pin number from the create/get_pins result, e.g. 3 or \"A1\"; a pin name also works",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "net": {
+            "type": "string",
+            "description": "net name, e.g. GND, VCC_3V3, USART1_TX"
+          }
+        },
+        "required": [
+          "primitiveId",
+          "pinNumber",
+          "net"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_create_wire",
+      "description": "Draw a wire through explicit points [x1,y1,x2,y2,...]. Prefer easyeda_schematic_create_pin_net.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "minItems": 4,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "net": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_create_net_flag",
+      "description": "Place a power or ground symbol for a net.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "Power",
+              "Ground"
+            ]
+          },
+          "net": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "rotation": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "number",
+                "const": 90
+              },
+              {
+                "type": "number",
+                "const": 180
+              },
+              {
+                "type": "number",
+                "const": 270
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "net",
+          "x",
+          "y"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_connect",
+      "description": "PREFERRED way to wire a schematic. Batch-connect pins to nets: each pin gets a short stub out of the part edge plus a real net label at its end (ground flag for GND-like nets, power flag for supply nets, net port for signals); EasyEDA joins equal label names. Items whose stub end would touch another pin/label fail individually. part = designator (e.g. \"U2\") or primitiveId.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "minItems": 1,
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string"
+                },
+                "pin": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                "net": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "part",
+                "pin",
+                "net"
+              ]
+            }
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_add_label",
+      "description": "Place one net label (ground/power flag or net port) with its connection point at (x, y).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "net": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "kind": {
+            "description": "default: inferred from the net name",
+            "type": "string",
+            "enum": [
+              "ground",
+              "power",
+              "port"
+            ]
+          },
+          "rotation": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 0
+              },
+              {
+                "type": "number",
+                "const": 90
+              },
+              {
+                "type": "number",
+                "const": 180
+              },
+              {
+                "type": "number",
+                "const": 270
+              }
+            ]
+          }
+        },
+        "required": [
+          "net",
+          "x",
+          "y"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_add_note",
+      "description": "Write a visible text note on the open schematic page, e.g. for a part that is not in the EasyEDA library: \"U5 IST8310 not in library - order LCSC C2683055 (lcsc.com), place by hand\". Red by default. Remove with easyeda_schematic_delete (primitiveId).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "size": {
+            "description": "font size in 0.01 inch (default EasyEDA default)",
+            "type": "number",
+            "minimum": 5,
+            "maximum": 100
+          },
+          "color": {
+            "description": "default #D00000 (red)",
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "text"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_wires",
+      "description": "List wires on the open page: id, net name, line points.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_save",
+      "description": "Save the open schematic page in EasyEDA.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_modify_placement",
+      "description": "Move parts to new (x, y) WITHOUT breaking nets: for each part it reads each pin's net, removes that part's own stubs and labels, moves the part, and re-connects every pin with a fresh stub + label. Refuses a part whose pin is wired directly to another part. Take easyeda_checkpoint first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "moves": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "part",
+                "x",
+                "y"
+              ]
+            }
+          }
+        },
+        "required": [
+          "moves"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_delete",
+      "description": "Delete components or wires by primitiveId. Only delete things you created in this session unless the user asked.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "primitiveIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "primitiveIds"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_place",
+      "description": "Place many PCB footprints in ONE call from a placement plan: [{part: designator, x_mm, y_mm, rotation?, layer?}]. Board origin is the outline top-left; y is negative downward. Use instead of one easyeda_pcb_move_component per part.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "moves": {
+            "minItems": 1,
+            "maxItems": 400,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "part": {
+                  "type": "string"
+                },
+                "x_mm": {
+                  "type": "number"
+                },
+                "y_mm": {
+                  "type": "number"
+                },
+                "rotation": {
+                  "type": "number"
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "top",
+                    "bottom"
+                  ]
+                }
+              },
+              "required": [
+                "part",
+                "x_mm",
+                "y_mm"
+              ]
+            }
+          }
+        },
+        "required": [
+          "moves"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_delete_tracks",
+      "description": "Delete all routed tracks of the given nets (e.g. before moving parts to re-route a failed net).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nets": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "nets"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_modify_track_width",
+      "description": "Set the width of every track on the given nets, e.g. power/motor nets after autorouting (0.6-1.0 mm for ~1-2 A). Run DRC afterwards.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nets": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "width_mm": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 5
+          }
+        },
+        "required": [
+          "nets",
+          "width_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_modify_sheet_size",
+      "description": "Change the schematic sheet frame size (A4, A3, A2, A1) and save. Take easyeda_checkpoint first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "string",
+            "enum": [
+              "A4",
+              "A3",
+              "A2",
+              "A1"
+            ]
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_verify_parts",
+      "description": "Verify LCSC parts: found or not, manufacturer part, footprint, JLCPCB basic/extended class, datasheet link. With pins: true it also places each part off-sheet to read the REAL symbol pin numbers/names/offsets and removes it again (use before wiring a new part by pin number; on EasyEDA 4.1 this can time out, then the info fields still come back).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lcsc": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^C\\d+$"
+            }
+          },
+          "pins": {
+            "description": "also read real pin numbers (slow; default false)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lcsc"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_import_changes",
+      "description": "Pull the schematic into the open PCB (Design > Update PCB). Run after the schematic is final.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_components",
+      "description": "All PCB footprints: primitiveId, designator, footprint, x_mm, y_mm, rotation, layer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_create_board_outline",
+      "description": "Draw a rectangular board outline. (x_mm, y_mm) is the top-left corner.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x_mm": {
+            "default": 0,
+            "type": "number"
+          },
+          "y_mm": {
+            "default": 0,
+            "type": "number"
+          },
+          "width_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "width_mm",
+          "height_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_auto_layout",
+      "description": "Run EasyEDA's auto-placement on all footprints (can take minutes). Needs a board outline.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_move_component",
+      "description": "Move/rotate/flip one footprint.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "primitiveId": {
+            "type": "string"
+          },
+          "x_mm": {
+            "type": "number"
+          },
+          "y_mm": {
+            "type": "number"
+          },
+          "rotation": {
+            "type": "number"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "top",
+              "bottom"
+            ]
+          }
+        },
+        "required": [
+          "primitiveId",
+          "x_mm",
+          "y_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_create_pour",
+      "description": "Add a rectangular copper pour for a net (usually GND) on top, bottom, inner1 or inner2 (inner layers need a 4-layer board, set by the user, and extension 0.30.0). Use the board outline rectangle.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "net": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "top",
+              "bottom",
+              "inner1",
+              "inner2"
+            ]
+          },
+          "x_mm": {
+            "default": 0,
+            "type": "number"
+          },
+          "y_mm": {
+            "default": 0,
+            "type": "number"
+          },
+          "width_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "net",
+          "layer",
+          "width_mm",
+          "height_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_add_track",
+      "description": "Draw one track (polyline) on a net for a hand fix, e.g. linking an isolated GND pad. Coordinates in mm like easyeda_pcb_components (y negative downward). Run easyeda_drc_run after; undo with easyeda_pcb_delete_objects.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "net": {
+            "type": "string"
+          },
+          "layer": {
+            "default": "top",
+            "type": "string",
+            "enum": [
+              "top",
+              "bottom"
+            ]
+          },
+          "points": {
+            "minItems": 2,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x_mm": {
+                  "type": "number"
+                },
+                "y_mm": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x_mm",
+                "y_mm"
+              ]
+            }
+          },
+          "width_mm": {
+            "description": "default 0.254",
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 5
+          }
+        },
+        "required": [
+          "net",
+          "points"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_add_via",
+      "description": "Place one via on a net (e.g. drop a GND pad to the bottom GND pour). Run easyeda_drc_run after; undo with easyeda_pcb_delete_objects.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "net": {
+            "type": "string"
+          },
+          "x_mm": {
+            "type": "number"
+          },
+          "y_mm": {
+            "type": "number"
+          },
+          "drill_mm": {
+            "description": "default 0.3",
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 2
+          },
+          "diameter_mm": {
+            "description": "default 0.6",
+            "type": "number",
+            "minimum": 0.4,
+            "maximum": 3
+          }
+        },
+        "required": [
+          "net",
+          "x_mm",
+          "y_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_design_rules",
+      "description": "Read-only: current PCB design rule configuration, net classes and net rules. Without section: top-level section names and sizes; with section (dot path): that part.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_overlap_check",
+      "description": "Read-only placement check, run BEFORE routing: pads of different parts that touch or are closer than min_gap_mm (default 0.15, JLCPCB minimum spacing is 0.127), and parts whose bounding boxes overlap. Pad conflicts are real problems; body overlaps are hints (bounding boxes include silkscreen and connector bodies). Fix with easyeda_pcb_place.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "min_gap_mm": {
+            "description": "default 0.15",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_pin_sides",
+      "description": "Read-only: for each part (default: parts with 5+ pins), which pins and nets are on its top, bottom, left and right edge (and centre pads such as an exposed GND pad). Use BEFORE placing small parts next to an IC so each goes on the side of the pin it serves.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "description": "designators, e.g. [\"U1\"]",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "min_pins": {
+            "description": "when parts is omitted: only parts with at least this many pins (default 5)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_nearby",
+      "description": "Read-only: copper tracks, vias, component pads (with nets, sizes in mm) and filled pour islands (main: true = the big connected one) within radius_mm of a point. Use before easyeda_pcb_add_track to plan a hand fix around other nets.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x_mm": {
+            "type": "number"
+          },
+          "y_mm": {
+            "type": "number"
+          },
+          "radius_mm": {
+            "description": "default 3",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 15
+          },
+          "debug": {
+            "description": "raw fill data instead (diagnostics)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "x_mm",
+          "y_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_find_free_spots",
+      "description": "Read-only: spots on the board clear of footprints, tracks and vias where a mounting hole of diameter_mm fits (board assumed 45x45 mm, origin top-left, y negative downward unless board_w_mm/board_h_mm are given). Prefers corners, spread apart.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "diameter_mm": {
+            "description": "hole diameter, default 2.4 (M2 screw)",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "keepout_mm": {
+            "description": "extra clearance around the hole, default 0.8",
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 5
+          },
+          "edge_mm": {
+            "description": "hole edge to board edge, default 1.2",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "min_apart_mm": {
+            "description": "spread between suggested spots, default 12",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "board_w_mm": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 500
+          },
+          "board_h_mm": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 500
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_add_hole",
+      "description": "Add one non-plated mounting hole (no net, no copper ring). Use a spot from easyeda_pcb_find_free_spots, run easyeda_drc_run after; undo with easyeda_pcb_delete_objects.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x_mm": {
+            "type": "number"
+          },
+          "y_mm": {
+            "type": "number"
+          },
+          "drill_mm": {
+            "description": "default 2.2 (M2 screw)",
+            "type": "number",
+            "minimum": 0.8,
+            "maximum": 8
+          }
+        },
+        "required": [
+          "x_mm",
+          "y_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_delete_objects",
+      "description": "Delete PCB tracks, vias, mounting holes, copper pours or polylines (board outline) by id. Pours and polylines need extension 0.31.0. Take easyeda_pcb_checkpoint first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_clear_routing",
+      "description": "Remove ALL tracks and vias from the PCB (unroute). Needs extension 0.33.0 and a fresh easyeda_pcb_checkpoint.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_set_layers",
+      "description": "Set the number of copper layers (2, 4 or 6). Needs extension 0.33.0 and a fresh easyeda_pcb_checkpoint.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "layers": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 2
+              },
+              {
+                "type": "number",
+                "const": 4
+              },
+              {
+                "type": "number",
+                "const": 6
+              }
+            ]
+          }
+        },
+        "required": [
+          "layers"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_rebuild_pours",
+      "description": "Rebuild (fill) all copper pours, like Shift+B. Run after routing or moving parts, before DRC.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_auto_route",
+      "description": "Run EasyEDA's autorouter (can take minutes). Returns routed/total nets and failedNets.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nets": {
+            "description": "only route these nets (default: all unrouted)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ignoreNets": {
+            "description": "e.g. [\"GND\"] when GND is handled by a pour",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_export_fab",
+      "description": "Save Gerber, pick-and-place and BOM files for manufacturing to the user's downloads. Only after DRC is clean and the user asked.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_calc",
+      "description": "Design calculations, no EasyEDA needed. type: track_width, ldo, crystal_caps, feedback_divider, microstrip, diff_pair, led_resistor. params: track_width {current_a, rise_c?, copper_oz?, inner?}; ldo {vin, vout, current_a, theta_ja, ambient_c?, tj_max_c?}; crystal_caps {load_pf, stray_pf?}; feedback_divider {vref, r_top, r_bottom}; led_resistor {supply_v, vf, current_ma}; microstrip {width_mm, height_mm, er?, thickness_mm?}; diff_pair {same plus gap_mm}. Datasheet values must come from the datasheet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "track_width",
+              "ldo",
+              "crystal_caps",
+              "feedback_divider",
+              "microstrip",
+              "diff_pair",
+              "led_resistor"
+            ]
+          },
+          "params": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": [
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        },
+        "required": [
+          "type",
+          "params"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_signal_check",
+      "description": "Read-only layout and SI/PI check from pads, tracks, vias and pours: supply capacitors too far, backwards, on opposite side or missing a local GND via; differential pair length, skew and missing return vias; isolated pour islands, exposed thermal pads missing GND vias, vias inside SMD pads, and crystal distance/crosstalk.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "max_cap_mm": {
+            "description": "default 3",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 20
+          },
+          "max_skew_mm": {
+            "description": "default 2",
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 50
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_replace_part",
+      "description": "Swap the library part of one placed schematic part for another by LCSC number (e.g. C27 10 uF -> 22 uF), keeping its place and wires, so the netlist, BOM and PCB name agree. EasyEDA refuses a swap whose pins do not match and then changes nothing. Single-part symbols only; needs extension 0.36.0 and EasyEDA 4.1.83. Take easyeda_checkpoint first, then easyeda_pcb_import_changes to update the PCB.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designator": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "lcsc": {
+            "type": "string",
+            "pattern": "^C\\d{3,10}$"
+          }
+        },
+        "required": [
+          "designator",
+          "lcsc"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_dfm_check",
+      "description": "Manufacturing check against JLCPCB's FR4 limits (the numbers of EasyEDA's own JLC DFM Checker): layer count, board size, copper weight, thinnest track, via drill and outer diameter, slots. Read-only. Everything it cannot measure (track spacing, annular ring, silkscreen, BGA, SMT rules) is reported as not-checked, never as a pass: finish with the order page's own check. Only FR4.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "outer_copper_oz": {
+            "description": "outer copper weight, default 1 (stated in the result)",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 6
+          },
+          "thickness_mm": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 10
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_review_file",
+      "description": "Review a design from an exported EasyEDA netlist file (.enet, export type JLCEDA) with no EasyEDA running. Same rules as easyeda_review plus unconnected power pins and unconnected pins (the file lists them). write_report also saves the one-file HTML report. A list of leads, never an approval.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 500,
+            "description": "path of the .enet file"
+          },
+          "write_report": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_verify_fab_package",
+      "description": "Check the files EasyEDA exported for JLCPCB before you upload them: Gerber layers present and not empty, board outline closed, BOM and pick-and-place files agree (same designators, no part placed twice, LCSC numbers on assembled parts), coordinates and rotations valid. Writes an offline HTML report with a top and bottom plot of every placed part and its rotation. It cannot see pin 1 (the files hold no pin data): compare the plot with JLCPCB's 3D preview. Give the folder the files were saved to (default: your Downloads folder; the newest Gerber zip, BOM csv and placement csv are used) or one Gerber .zip. Read-only; needs no EasyEDA connection.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "folder holding the exports, or the Gerber .zip (default: your Downloads folder)",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 500
+          },
+          "write_report": {
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_review_report",
+      "description": "Run the review and write it as ONE offline HTML file (severity filter, search, evidence per finding, what was not checked, optional JLC manufacturing limits and the last DRC). Returns the file path to give the user. A list of leads, never an approval. Writes only a report file; the design is not changed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "include_dfm": {
+            "description": "add the manufacturing limits table (needs a PCB), default true",
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_define_groups",
+      "description": "Create differential pairs, net classes and equal-length groups on the PCB so the router and DRC know them. auto_diff_pairs finds pairs by net name (USB_DP/USB_DM, TX_P/TX_N, CLK+/CLK-) and lists them; with dry_run (default true) nothing is created, so show the list to the user first. Only ADDS: existing pairs and classes are kept, an existing class gets only its missing nets. Needs a recent PCB checkpoint. Needs extension 0.38.0 (or the command-line route).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "auto_diff_pairs": {
+            "type": "boolean"
+          },
+          "diff_pairs": {
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "positive": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "negative": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "name",
+                "positive",
+                "negative"
+              ]
+            }
+          },
+          "net_classes": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "nets": {
+                  "minItems": 1,
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "nets"
+              ]
+            }
+          },
+          "equal_length": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "nets": {
+                  "minItems": 2,
+                  "maxItems": 60,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "nets"
+              ]
+            }
+          },
+          "dry_run": {
+            "description": "default true: only report what would be created",
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_net_report",
+      "description": "Routed length, via count, layers and track widths of every net, and the length and skew of differential pairs (found by net name), as a table and optionally as a CSV file. Straight segment lengths only (no via height, no arcs). Read-only apart from the optional CSV under the backups folder.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "write_csv": {
+            "type": "boolean"
+          },
+          "top": {
+            "description": "how many of the longest nets to return in the reply, default 25",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_project_create",
+      "description": "Create a NEW, EMPTY EasyEDA project (for an end-to-end run in a fresh project). It is not opened and nothing in the project that is open changes; it appears in the EasyEDA project tree. Work in it only after easyeda_project_open. Needs extension 0.39.0 (or the command-line route).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "friendly name of the project"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_project_open",
+      "description": "Open another EasyEDA project (and with init also create its board, schematic, first page and PCB). OPENING DISCARDS UNSAVED CHANGES in the project open now: save first (easyeda_schematic_save, Ctrl+S for the PCB). Always asks the user. confirm_saved must be true, and say so only after the user told you everything is saved.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectUuid": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 100
+          },
+          "init": {
+            "description": "create board, schematic, page and PCB in a new empty project",
+            "type": "boolean"
+          },
+          "confirm_saved": {
+            "type": "boolean",
+            "description": "true only after the user confirmed that the open project is saved"
+          }
+        },
+        "required": [
+          "projectUuid",
+          "confirm_saved"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_check_pinout",
+      "description": "Read-only: compare a placed part's symbol pins with the pin table you copied from its datasheet (every pin, number and name). Reports mismatched, missing and unlisted pins. A wrong symbol pinout is the most expensive bug; read the table from the datasheet, never from memory.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designator": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "table": {
+            "minItems": 1,
+            "maxItems": 600,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pin": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "pin",
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "designator",
+          "table"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_list_blocks",
+      "description": "List the proven circuit blocks (verified LCSC parts, layout and internal wiring) with their ports. Use these instead of placing single parts when a block fits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_place_parts",
+      "description": "Place many verified LCSC parts AND wire them in one call. parts: [{tag, lcsc, x, y, rotation?}] (tag = your short name, e.g. \"C_VCAP1\"); connections: [{tag, pin, net}] (pin = number or name from the symbol). Every part is placed first, then each pin gets a stub plus a net label; equal net names are one net, also with parts placed earlier. Designators are numbered automatically (C?, R? -> next free). Returns placed {tag: {id, designator}}, placeFailed, connected, wiringFailed. Verify every LCSC number with easyeda_verify_parts / easyeda_find_part first; keep parts >= 150 units apart. Multi-part symbols (e.g. an MCU with a separate power part) are placed with all their parts side by side, under one designator; connections find the part that has the pin. Take easyeda_checkpoint first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "minItems": 1,
+            "maxItems": 80,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][\\w.]{0,23}$"
+                },
+                "lcsc": {
+                  "type": "string",
+                  "pattern": "^C\\d+$"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "rotation": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "const": 0
+                    },
+                    {
+                      "type": "number",
+                      "const": 90
+                    },
+                    {
+                      "type": "number",
+                      "const": 180
+                    },
+                    {
+                      "type": "number",
+                      "const": 270
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "tag",
+                "lcsc",
+                "x",
+                "y"
+              ]
+            }
+          },
+          "connections": {
+            "default": [],
+            "maxItems": 400,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": {
+                  "type": "string"
+                },
+                "pin": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                "net": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                }
+              },
+              "required": [
+                "tag",
+                "pin",
+                "net"
+              ]
+            }
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_place_block",
+      "description": "Place a whole proven circuit block on the open schematic page at (x, y): parts arranged, numbered and wired with net labels. Map ports to your nets, e.g. {\"VIN\":\"VBUS_5V\",\"BAT\":\"BATT+\"}. Internal nets get the instance prefix. Blocks spread up to 440 units left, 420 right and 160 up and down from (x, y) on an A4 sheet of 1170 x 825 units: x 460-730 and y 180-640 is safe for every block, and a block that would run off the sheet is refused. Take easyeda_checkpoint first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "block": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "instance": {
+            "description": "short prefix for internal nets, e.g. \"CHG\"",
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$"
+          },
+          "ports": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "block",
+          "x",
+          "y"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_design_check",
+      "description": "Our schematic check (EasyEDA 3.x ERC gives only counts): single-pin nets, near-duplicate net names (typo-split nets) and unconnected pins, each with the exact net/pins and a fix. allowOpen lists pins meant to stay open; \"*\" wildcards allowed (e.g. \"U8-*\").",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "allowOpen": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_review",
+      "description": "Rule-based schematic review from the netlist and part list: decoupling per rail, I2C pull-ups, USB-C CC resistors, LED series resistors, ESP32/STM32 reset and boot nets, regulator capacitors, crystal load capacitors, transistor drive pull-down, ESD hint. Each finding has severity, rule, where, message, fix and evidence. Heuristic on net/part NAMES: findings are leads to verify; a clean result is not an approval. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_bringup_plan",
+      "description": "Bring-up plan data from the netlist: power rails with expected voltages and what feeds them, short-circuit checks, power-up order with current-limit advice, programming interfaces found (SWD/USB/UART), probe table and known issues such as no way to load firmware. Voltages come from rail names; verify against datasheets. Read-only. The bringup-plan skill turns this into the full plan.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_find_part",
+      "description": "Find the best library part for a manufacturer part number (or an LCSC number): tries the exact number, shorter family prefixes and the package, de-duplicates and ranks by exact match, same family, package and JLC basic class. Returns verdict found / only-alternatives / not-found and up to `limit` compact candidates (lcsc, mpn, footprint, class, datasheet, uuid, libraryUuid, match). Use this instead of easyeda_schematic_search_device for named parts; then easyeda_verify_parts on the pick. Never use an alternative without telling the user. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80,
+            "description": "manufacturer part number, e.g. \"STM32F405RGT6\", \"ICM-42688-P\", or an LCSC number \"C19156\""
+          },
+          "package": {
+            "description": "preferred package, e.g. \"LQFP-64\", \"LGA-14\"",
+            "type": "string",
+            "maxLength": 40
+          },
+          "basic_only": {
+            "description": "only JLCPCB basic parts",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "candidates to return (default 5)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_schematic_delete_all",
+      "description": "Delete EVERY part, wire and label on the open schematic page (keeps the sheet frame). Only when the user asked to clear/start over. Take easyeda_checkpoint first. Requires confirm: \"DELETE ALL\".",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "const": "DELETE ALL"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_checkpoint",
+      "description": "Save the open schematic page's full source to a checkpoint file before risky edits. Returns the file name to pass to easyeda_restore_checkpoint.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "description": "short tag, e.g. \"before-layout\"",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_restore_checkpoint",
+      "description": "Replace the open schematic page with a checkpoint taken by easyeda_checkpoint. Lists available checkpoints when file is omitted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_feasibility",
+      "description": "Read-only, run BEFORE placing parts (after easyeda_pcb_import_changes): checks whether the footprints fit a board of width_mm x height_mm with room to route on 2 layers. Returns verdict ok / tight / too-dense / impossible, density (part area / usable area), edge length needed by connectors, mounting-hole reservation, antenna notes and a suggested board size. Bounding boxes include silkscreen, so it errs on the safe side.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "width_mm": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 500
+          },
+          "height_mm": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 500
+          },
+          "holes": {
+            "description": "mounting holes to reserve at the corners (default 0)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "hole_mm": {
+            "description": "hole diameter, default 2.2 (M2)",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "target_density": {
+            "description": "density used for the suggested size, default 0.4",
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 0.9
+          }
+        },
+        "required": [
+          "width_mm",
+          "height_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_place_plan",
+      "description": "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. Board origin is the outline top-left, y negative downward. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "width_mm": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 500
+          },
+          "height_mm": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 500
+          },
+          "anchors": {
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string"
+                },
+                "edge": {
+                  "type": "string",
+                  "enum": [
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "centre"
+                  ]
+                },
+                "along": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "overhang_mm": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "x_mm": {
+                  "type": "number"
+                },
+                "y_mm": {
+                  "type": "number"
+                },
+                "rotation": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "ref"
+              ]
+            }
+          },
+          "clusters": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string"
+                },
+                "near": {
+                  "type": "string"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "right",
+                    "top",
+                    "bottom"
+                  ]
+                },
+                "rotation": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "ref",
+                "near",
+                "side"
+              ]
+            }
+          },
+          "gap_mm": {
+            "description": "clearance between part boxes, default 0.3",
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 3
+          },
+          "margin_mm": {
+            "description": "keep non-anchor parts this far from the board edge, default 0.5",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5
+          }
+        },
+        "required": [
+          "width_mm",
+          "height_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_route_checked",
+      "description": "Autoroute, rebuild the copper pours and run DRC in one call, and judge the result by the DRC (the router itself reports success even when it leaves pads unconnected). Saves a PCB checkpoint first unless checkpoint is false. verdict 'clean' = DRC empty; 'needs-work' lists unconnected locations and violations. Can take several minutes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nets": {
+            "description": "only route these nets (default: all unrouted)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ignoreNets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checkpoint": {
+            "description": "save a PCB checkpoint first (default true)",
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_freeroute_status",
+      "description": "Is FreeRouting running, and for how long. Read-only; works while the routing call is still waiting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_freeroute_cancel",
+      "description": "Stop a running FreeRouting job. The routing call fails and nothing is imported; the board is unchanged.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_open_document",
+      "description": "Bring the schematic (kind \"schematic\", optional page uuid) or the PCB (kind \"pcb\") to the front in EasyEDA and leave it there. Schematic edits fail while the PCB tab is in front. Needs extension 0.35.0. Changes only which tab is shown.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "schematic",
+              "pcb"
+            ]
+          },
+          "page": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_freeroute",
+      "description": "Route the PCB with FreeRouting, an external program the user installs (use for 4+ layers or dense boards, where EasyEDA's router stalls). Saves a PCB checkpoint, exports DSN, routes, imports the session, rebuilds pours and judges by DRC. Needs extension 0.33.0 and FREEROUTING_JAR. Can take many minutes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "export_only": {
+            "description": "only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board",
+            "type": "boolean"
+          },
+          "holes": {
+            "description": "holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC \"Slot Region\" errors of a first route",
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x_mm": {
+                  "type": "number"
+                },
+                "y_mm": {
+                  "type": "number"
+                },
+                "hole_mm": {
+                  "type": "number",
+                  "minimum": 0.2,
+                  "maximum": 10
+                }
+              },
+              "required": [
+                "x_mm",
+                "y_mm",
+                "hole_mm"
+              ]
+            }
+          },
+          "slot_retry": {
+            "description": "default false. When the finished route leaves \"Slot Region\" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool",
+            "type": "boolean"
+          },
+          "auto_keepouts": {
+            "description": "default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off",
+            "type": "boolean"
+          },
+          "optimize": {
+            "description": "default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides",
+            "type": "boolean"
+          },
+          "threads": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "edge_mm": {
+            "description": "keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge",
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 2
+          },
+          "planes": {
+            "description": "inner copper areas as layer -> net, e.g. {\"Inner1\":\"GND\",\"Inner2\":\"3V3\"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "passes": {
+            "description": "router passes, default 60",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "minutes": {
+            "description": "time limit, default 20",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_checkpoint",
+      "description": "Save the whole open PCB (parts, tracks, vias, pours, design rules) to a checkpoint file before risky edits such as moving parts, re-routing or widening tracks. Returns the file name for easyeda_pcb_restore_checkpoint.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "description": "short tag, e.g. \"before-reroute\"",
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_restore_checkpoint",
+      "description": "Replace the open PCB with a checkpoint from easyeda_pcb_checkpoint. Lists available PCB checkpoints when file is omitted. Rebuild the copper pours (easyeda_pcb_rebuild_pours) and run DRC afterwards.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_set_net_width",
+      "description": "Give nets a wider track width as an EasyEDA design rule (so the autorouter routes them that wide). Adds/updates a Track profile and points the nets at it. Backs up the previous rules first; undo with easyeda_pcb_restore_design_rules. Existing tracks keep their width until re-routed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nets": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "width_mm": {
+            "type": "number",
+            "minimum": 0.15,
+            "maximum": 2.5
+          },
+          "min_mm": {
+            "description": "narrowest the router may go; default = width_mm",
+            "type": "number",
+            "minimum": 0.127,
+            "maximum": 2.5
+          },
+          "profile": {
+            "default": "Power",
+            "type": "string",
+            "pattern": "^[\\w-]{1,32}$"
+          }
+        },
+        "required": [
+          "nets",
+          "width_mm"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_pcb_restore_design_rules",
+      "description": "Put back PCB design rules saved by easyeda_pcb_set_net_width. Lists backups when file is omitted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_canvas_image",
+      "description": "Screenshot of the focused EasyEDA canvas as an image. fit:true zooms to show everything; or give a schematic region (left,right,top,bottom in pin-coordinate units) to look at one area.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fit": {
+            "type": "boolean"
+          },
+          "left": {
+            "type": "number"
+          },
+          "right": {
+            "type": "number"
+          },
+          "top": {
+            "type": "number"
+          },
+          "bottom": {
+            "type": "number"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_bridge_status",
+      "description": "Check whether EasyEDA Pro is connected to Claude, and which Claude Bridge extension version is running. Call this first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ]
+}

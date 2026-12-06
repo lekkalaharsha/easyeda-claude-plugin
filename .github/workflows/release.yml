@@ -1,0 +1,35 @@
+name: release
+
+# Push a tag like v0.5.0-beta.1: builds the extension and the plugin archive and attaches them to a DRAFT release.
+# Nothing is published until the owner presses "Publish release" in GitHub.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests
+        run: |
+          (cd extension && npm ci && npx tsc --noEmit && node --experimental-strip-types --no-warnings test/parse.test.ts && node test/handlers.test.mjs && mkdir -p build/dist && npm run build)
+          (cd server && npm ci && npm test)
+          node benchmarks/review_bench.mjs
+      - name: Package the plugin
+        run: |
+          zip -r easyeda-claude-plugin-${GITHUB_REF_NAME}.zip easyeda-plugin LICENSE NOTICE -x 'easyeda-plugin/evals/*' 'easyeda-plugin/evals-pcbbench/*'
+          sha256sum easyeda-claude-plugin-*.zip extension/build/dist/*.eext > SHA256SUMS
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --prerelease --title "$GITHUB_REF_NAME" \
+            --notes "Draft. Fill in from CHANGELOG.md; state what was and was not tested on a real EasyEDA." \
+            easyeda-claude-plugin-*.zip extension/build/dist/*.eext SHA256SUMS

@@ -1,0 +1,1 @@
+[{"componentType": "part", "primitiveId": "e-c1", "designator": "C1", "name": "={Value}", "supplier": "LCSC", "supplierId": "C1525", "manufacturerId": "CL05B104KO5NNNC", "addIntoBom": true}, {"componentType": "part", "primitiveId": "e-c2", "designator": "C2", "name": "={Value}", "supplier": "LCSC", "supplierId": "C1525", "manufacturerId": "CL05B104KO5NNNC", "addIntoBom": true}]

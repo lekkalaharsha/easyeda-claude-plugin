@@ -1,0 +1,1 @@
+[{"uuid":"dev-ams1117","libraryUuid":"lcsc","name":"AMS1117-3.3","supplierId":"C6186","footprintName":"SOT-223"},{"uuid":"dev-cap10u","libraryUuid":"lcsc","name":"10uF 0805 25V X5R","supplierId":"C15850","footprintName":"C0805"},{"uuid":"dev-cap100n","libraryUuid":"lcsc","name":"100nF 0402 16V X7R","supplierId":"C1525","footprintName":"C0402"}]

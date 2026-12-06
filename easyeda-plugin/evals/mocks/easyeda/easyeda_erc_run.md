@@ -1,0 +1,1 @@
+[{"type":"error","rule":"Unconnected pin","primitives":[{"designator":"U1","pin":"PA9"}],"net":"USART1_TX"},{"type":"warn","rule":"Net has only one connection","primitives":[{"designator":"J2","pin":"3"}],"net":"SWO"}]

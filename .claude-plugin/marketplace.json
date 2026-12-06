@@ -1,0 +1,12 @@
+{
+  "name": "easyeda-claude",
+  "description": "Claude Code plugin for EasyEDA Pro: design, review, lay out and test PCBs through a paired local bridge.",
+  "owner": { "name": "The EasyEDA Claude plugin contributors" },
+  "plugins": [
+    {
+      "name": "easyeda",
+      "source": "./easyeda-plugin",
+      "description": "Design, check and lay out EasyEDA Pro schematics and PCBs from Claude Code, through a paired local bridge extension."
+    }
+  ]
+}

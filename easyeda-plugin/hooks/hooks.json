@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__(plugin_easyeda_)?easyeda__(.*(delete|modify|export|restore|replace).*|easyeda_project_open|easyeda_pcb_(place|move_component|auto_layout|auto_route|route_checked|freeroute|clear_routing|set_layers|import_changes))",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/confirm-design-change.js\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__(plugin_easyeda_)?easyeda__easyeda_schematic_(place_block|place_parts|connect|modify_placement)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/confirm-design-change.js\""
+          }
+        ]
+      }
+    ]
+  }
+}

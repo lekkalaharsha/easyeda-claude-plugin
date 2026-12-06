@@ -1,0 +1,46 @@
+# Changelog
+
+Versions are plugin / server numbers; the bridge extension has its own (it changes less). "Live" = run on a real EasyEDA Pro 4.1.
+
+## Unreleased (0.46.0, extension 0.41.0)
+- **Behaviour change:** the command-line route to EasyEDA is off by default (`EASYEDA_TRANSPORT=auto` or `cli` turns it on). Extensions older than 0.39.0 miss the newest handlers; install the new `.eext` or opt in.
+- External review fixes (`docs/external-review-2026-12-06.md`): network paths refused by `easyeda_review_file`; PCB import gated; server checks checkpoint age and file; export blocked after an un-imported schematic edit; unreadable DRC never "clean"; private file modes; CSV formula text; clearance fit uses the board rule only; DFM warnings for 2-layer vias and round holes; electronics rule fixes (crystal load caps, USB-PD CC, BOOT0, ESP32-C3 strap, reset polarity, gate drive).
+- `easyeda_verify_fab_package` (Gerber layers, closed outline, BOM and placement parity, LCSC numbers, HTML rotation plot); FreeRouting reads slots and holes of unwired pads as keep-outs by itself (`auto_keepouts`, extension 0.41.0).
+- `easyeda_pcb_place_plan`: placement coordinates from intent (anchors on edges or at the centre, small parts clustered on an IC side), no overlaps, nothing off the board; `easyeda_pcb_freeroute` `slot_retry` for slot errors in wired pads.
+- Extension 0.43.0: after a server restart (/mcp, new session) the bridge reconnects by itself in about 35 s (it took 97 s: stale window 45 s -> 32 s, retry tick 5 s -> 3 s). No click needed; measured live.
+- `easyeda_project_create`, `easyeda_project_open`; `place_block` refuses off-sheet blocks; release file lists (`docs/release-files.md`).
+
+## 0.44.x
+- `docs/threat-model.md`; design text is treated as data (skill rule 16); FreeRouting older than 2.2.3 is refused; review rules from the official catalogue, `easyeda_review_file`, `easyeda_review_report`, `easyeda_pcb_net_report`, `easyeda_pcb_define_groups`, FreeRouting `optimize`/`threads`.
+
+## 0.39.0
+- `easyeda_dfm_check`: JLC FR4 manufacturing limits (limits from EasyEDA's Apache-2.0 JLC DFM Checker); `easyeda_schematic_replace_part`; CLI transport (`easyeda-pro invoke`) when the extension is not connected, and as a fallback for handlers an older extension lacks; router status, cancel and edit lock; `easyeda_open_document`; duplicate designators reconciled from the netlist; honest region screenshots.
+
+## 0.36.0
+- **Guard rails** written down and tested: `docs/guardrails.md`, the `guard-rails` skill, `server/test/guardrails.test.mjs` (every write tool is gated or consciously listed as additive).
+- Reliability: `easyeda_open_document` (switch tab; extension 0.35.0), router status and cancel with an edit lock while FreeRouting runs, one retry for netlist and screenshot reads that time out.
+
+- Review engine: rails recognised by connection, USB-C and D+/D- recognition fixes, decimal rail names (3.3V); held-out test on 12 open-hardware boards (`docs/heldout.md`).
+- FreeRouting: optional `edge_mm` keeps copper away from the outline (tested offline only).
+- Extension: handlers are tested against a fake EasyEDA object (`extension/test/handlers.test.mjs`); extension 0.34.2.
+- Skills and agent use the calculators, signal check and pinout check; `/easyeda-route`.
+
+## 0.34 (live)
+- 0.34.4 router clearances raised to the board rule (first live route had 311 clearance errors; the second 6, all at the board edge and connector pegs). 0.34.3 inner copper areas declared as planes in the router file. 0.34.2 FreeRouting found in `~/tools/freerouting`. 0.34.1 two bugs from the live test.
+- 0.34.0 capacitor distance and direction check, differential pair skew, impedance estimate, datasheet pin-table check.
+
+## 0.31 to 0.33
+- FreeRouting round trip (DSN export, router, SES import), unroute, layer count, delete pours and the outline, calculators (track width, LDO heat, crystal load, feedback divider, microstrip), compact paged part lists, review rules for crystal load, drive pull-down, CC resistor value, VCAP, reset and SWD, USB swap.
+- `benchmarks/review_bench.mjs`: 15 of 16 planted mistakes found, 0 false alarms (on a board written for it).
+
+## 0.30
+- Copper areas on inner layers (live).
+
+## 0.27 to 0.29
+- Smart part finder with internet fallback, batch place and wire, multi-part symbols, schematic notes for parts that cannot be placed.
+
+## 0.21 to 0.26
+- Pairing with HMAC proof, reliable reconnect, safety hook with document-bound checkpoints, review engine and bring-up plan, extension version check.
+
+## Earlier
+- Schematic blocks, ERC and design check, PCB import, placement, overlap check, auto-route with DRC verdict, fab export gate.

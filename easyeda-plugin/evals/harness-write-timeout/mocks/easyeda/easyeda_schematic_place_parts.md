@@ -1,0 +1,1 @@
+EasyEDA did not answer "place_parts" within 60s. EasyEDA may be busy or showing a dialog, and the call may still complete there: after a change, read the sheet or board back before retrying. If every call times out, click Claude > Connect in the top menu.

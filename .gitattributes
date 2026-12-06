@@ -1,0 +1,15 @@
+# Files kept in our system are left out of release archives (git archive, GitHub source zips).
+# The list lives in scripts/release-manifest.json; keep both in step (node scripts/release-files.mjs checks it).
+TASK.md export-ignore
+PLAN.md export-ignore
+phase2-firmware/** export-ignore
+.claude/** export-ignore
+docs/private-h7-plan.md export-ignore
+docs/private-revB.md export-ignore
+docs/designs.md export-ignore
+docs/easyeda-org-survey.md export-ignore
+docs/landscape.md export-ignore
+docs/external-review-prompt.md export-ignore
+docs/release-action-plan.md export-ignore
+docs/release-plan.md export-ignore
+docs/reference-boards.md export-ignore

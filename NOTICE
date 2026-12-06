@@ -1,0 +1,19 @@
+EasyEDA Claude plugin
+Copyright 2026 The EasyEDA Claude plugin contributors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software developed by others:
+
+- EasyEDA Pro Extension SDK template (extension/), Apache-2.0, https://github.com/easyeda/easyeda-api-sdk
+- @jlceda/pro-api-types, Apache-2.0 (type definitions for the EasyEDA Pro extension API)
+- @modelcontextprotocol/sdk, MIT
+- ws, MIT
+- zod, MIT
+- esbuild, MIT (build tool only)
+
+"EasyEDA", "JLCEDA" and "LCSC" are trademarks of their owners. This project is not affiliated with or endorsed by them.
+
+FreeRouting (https://github.com/freerouting/freerouting, GPL-3.0) is not part of or bundled with this project. If the user installs it, easyeda_pcb_freeroute runs it as a separate program and exchanges design files with it.
+
+

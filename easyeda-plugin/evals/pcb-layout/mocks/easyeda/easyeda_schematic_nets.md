@@ -1,0 +1,1 @@
+[{"net": "VBUS", "pins": ["J1-A4B9", "J1-B4A9", "C1-1", "U1-3"]}, {"net": "VCC_3V3", "pins": ["U1-2", "U1-4", "C2-1"]}, {"net": "GND", "pins": ["J1-A1B12", "J1-B1A12", "C1-2", "U1-1", "C2-2"]}, {"net": "USB_DP", "pins": ["J1-A6", "J1-B6"]}, {"net": "USB_DM", "pins": ["J1-A7", "J1-B7"]}]

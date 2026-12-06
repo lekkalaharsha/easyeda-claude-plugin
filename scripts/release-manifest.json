@@ -1,0 +1,24 @@
+{
+  "_about": "Single source of truth: which tracked files go into the public release and which stay in our system. Every tracked file must match exactly one list (checked by scripts/release-files.mjs). A trailing slash means a whole folder.",
+  "internal": [
+    "TASK.md",
+    "PLAN.md",
+    "phase2-firmware/",
+    ".claude/",
+    "docs/private-h7-plan.md",
+    "docs/private-revB.md",
+    "docs/designs.md",
+    "docs/easyeda-org-survey.md",
+    "docs/landscape.md",
+    "docs/external-review-prompt.md",
+    "docs/release-action-plan.md",
+    "docs/release-plan.md",
+    "docs/reference-boards.md"
+  ],
+  "release": [
+    "LICENSE", "NOTICE", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "CONTRIBUTORS.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "PRIVACY.md",
+    ".gitignore", ".gitattributes", ".github/", ".claude-plugin/",
+    "easyeda-plugin/", "extension/", "server/", "scripts/", "benchmarks/",
+    "docs/"
+  ]
+}

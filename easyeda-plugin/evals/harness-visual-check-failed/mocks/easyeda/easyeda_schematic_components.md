@@ -1,0 +1,1 @@
+[{"componentType": "part", "primitiveId": "e-u1", "designator": "U1", "name": "={Manufacturer Part}", "supplier": "LCSC", "supplierId": "C15742", "manufacturerId": "STM32F405RGT6", "addIntoBom": true}]
