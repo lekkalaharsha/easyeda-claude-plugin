@@ -88,6 +88,12 @@ console.log('dfm ok');
   // a slot pad rotated against its hole (pad 1.2 x 2.2, hole 0.6 x 1.7 stored the other way round) is fine: short side against short side
   r = judgeDfm(base, { vias: [], pads: [{ w_mm: 1.7, h_mm: 0.6, plated: true, pad_w_mm: 1.2, pad_h_mm: 2.2 }] });
   assert.equal(r.checks.find(c => c.id === 'annular').status, 'pass', 'rotated slot pad is not a false annular failure');
+  // impossible reading (copper 0.03 wide around a 0.6 drill): not a failure, not counted, named in the note
+  r = judgeDfm(base, { vias: [], pads: [{ w_mm: 0.6, h_mm: 1.7, plated: true, pad_w_mm: 0.03, pad_h_mm: 1.6 }] });
+  assert.equal(r.checks.find(c => c.id === 'annular').status, 'not-checked');
+  assert.match(r.checks.find(c => c.id === 'annular').note, /smaller than their drill/);
+  r = judgeDfm(base, { vias: [], pads: [{ w_mm: 0.6, h_mm: 1.7, plated: true, pad_w_mm: 0.03, pad_h_mm: 1.6 }, { w_mm: 0.8, h_mm: 0.8, plated: true, pad_w_mm: 0.95, pad_h_mm: 0.95 }] });
+  assert.equal(r.checks.find(c => c.id === 'annular').status, 'fail', 'a real 0.15 mm ring is still found next to an unreadable pad');
   const mmDsn = readDsnFacts('(PCB "m" (resolution mm 1000) (structure (boundary (path signal 0 0 0 40 0 40 25 0 25 0 0)) (layer Top (type signal)) (layer Bot (type signal))) (wiring (wire (path Top 0.2 0 0 5 0))))');
   assert.deepEqual(mmDsn.sizeMm, [40, 25]);
   assert.equal(mmDsn.minTrackMm, 0.2);

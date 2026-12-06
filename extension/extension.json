@@ -3,7 +3,7 @@
 	"uuid": "6fcaf6df69c5f4eb57138f601c06641c",
 	"displayName": "Claude Bridge",
 	"description": "Connects EasyEDA Pro to Claude Code over a paired local WebSocket (127.0.0.1) so Claude can read and edit your schematic and PCB, run ERC/DRC and export fab files.",
-	"version": "0.44.0",
+	"version": "0.45.0",
 	"publisher": "easyeda-claude",
 	"engines": {
 		"eda": "^3.2.0"

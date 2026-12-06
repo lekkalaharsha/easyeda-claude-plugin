@@ -2,12 +2,14 @@
 
 Versions are plugin / server numbers; the bridge extension has its own (it changes less). "Live" = run on a real EasyEDA Pro 4.1.
 
-## Unreleased (0.46.0, extension 0.41.0)
+## Unreleased (0.46.2, extension 0.45.0)
+
+- DFM annular ring: a plated pad whose reported copper is narrower than its own drill (EasyEDA gave 0.03 mm for an oval shield pad) is no longer a failure; it is left out and named in the note. Found live on the USB-C board; the planner turn (270 degrees for a left-edge connector) was confirmed live in the same run.
 - **Behaviour change:** the command-line route to EasyEDA is off by default (`EASYEDA_TRANSPORT=auto` or `cli` turns it on). Extensions older than 0.39.0 miss the newest handlers; install the new `.eext` or opt in.
 - External review fixes (`docs/external-review-2026-12-06.md`): network paths refused by `easyeda_review_file`; PCB import gated; server checks checkpoint age and file; export blocked after an un-imported schematic edit; unreadable DRC never "clean"; private file modes; CSV formula text; clearance fit uses the board rule only; DFM warnings for 2-layer vias and round holes; electronics rule fixes (crystal load caps, USB-PD CC, BOOT0, ESP32-C3 strap, reset polarity, gate drive).
 - `easyeda_verify_fab_package` (Gerber layers, closed outline, BOM and placement parity, LCSC numbers, HTML rotation plot); FreeRouting reads slots and holes of unwired pads as keep-outs by itself (`auto_keepouts`, extension 0.41.0).
 - `easyeda_pcb_place_plan`: placement coordinates from intent (anchors on edges or at the centre, small parts clustered on an IC side), no overlaps, nothing off the board; `easyeda_pcb_freeroute` `slot_retry` for slot errors in wired pads.
-- Extension 0.44.0 and the placement planner: an anchor on a board edge without a rotation is turned so the part faces the edge, from its pad positions (found live: a USB-C connector rotated the wrong way put its pads on the board edge, 12 edge errors and 5 unconnected pads). Also: the DFM annular-ring check compares short side with short side, so a rotated slot pad is no false failure.
+- Extension 0.45.0 and the placement planner: an anchor on a board edge without a rotation is turned so the part faces the edge, from its pad positions (found live: a USB-C connector rotated the wrong way put its pads on the board edge, 12 edge errors and 5 unconnected pads). Also: the DFM annular-ring check compares short side with short side, so a rotated slot pad is no false failure.
 - Extension 0.43.0: after a server restart (/mcp, new session) the bridge reconnects by itself in about 35 s (it took 97 s: stale window 45 s -> 32 s, retry tick 5 s -> 3 s). No click needed; measured live.
 - `easyeda_project_create`, `easyeda_project_open`; `place_block` refuses off-sheet blocks; release file lists (`docs/release-files.md`).
 

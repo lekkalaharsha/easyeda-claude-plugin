@@ -246,7 +246,7 @@ function bridgeCall(method, params, timeoutMs) {
 }
 
 // --- MCP side -------------------------------------------------------------
-const SERVER_VERSION = '0.46.0';
+const SERVER_VERSION = '0.46.2';
 // add_note (0.28.0) needs extension 0.28.0; older builds answer 'method not allowed' for it only.
 const server = new McpServer({ name: 'easyeda', version: SERVER_VERSION });
 const text = s => ({ content: [{ type: 'text', text: s }] });
@@ -907,7 +907,7 @@ server.registerTool('easyeda_pcb_feasibility', {
 
 // Placement from intent: Claude says what goes where, the solver computes coordinates that cannot overlap. Read-only; nothing is moved.
 server.registerTool('easyeda_pcb_place_plan', {
-  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.44.0; the plan then says it turned the part). Board origin is the outline top-left, y negative downward. Read-only.",
+  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.45.0; the plan then says it turned the part). Board origin is the outline top-left, y negative downward. Read-only.",
   inputSchema: {
     width_mm: z.number().min(5).max(500), height_mm: z.number().min(5).max(500),
     anchors: z.array(z.object({ ref: z.string(), edge: z.enum(['top', 'bottom', 'left', 'right', 'centre']).optional(), along: z.number().min(0).max(1).optional(), overhang_mm: z.number().min(0).max(20).optional(), x_mm: z.number().optional(), y_mm: z.number().optional(), rotation: z.number().optional() })).max(60).optional(),

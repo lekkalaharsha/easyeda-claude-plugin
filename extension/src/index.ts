@@ -666,15 +666,15 @@ const PCB_HANDLERS: Record<string, Handler> = {
 			const b = await bboxOf(c.getState_PrimitiveId());
 			if (b) {
 				// where the pads are (centre of the pins without a drilled hole, else of all pins), relative to the part origin: lets the planner turn a connector so its mouth faces the board edge
-				let pad: { pad_x_mm?: number, pad_y_mm?: number } = {};
+				let pad: { pad_x_mm?: number, pad_y_mm?: number, pad_err?: string } = {};
 				try {
 					const pins = (await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(c.getState_PrimitiveId())) ?? [];
-					const smd = pins.filter(q => !q.getState_Hole());
+					const smd = pins.filter(q => typeof (q as { getState_Hole?: unknown }).getState_Hole !== 'function' || !q.getState_Hole());
 					const use = smd.length ? smd : pins;
 					if (use.length)
 						pad = { pad_x_mm: toMm(use.reduce((s, q) => s + q.getState_X(), 0) / use.length - c.getState_X()), pad_y_mm: toMm(use.reduce((s, q) => s + q.getState_Y(), 0) / use.length - c.getState_Y()) };
 				}
-				catch { /* sizes alone are still useful */ }
+				catch (e) { pad = { pad_err: String((e as Error)?.message ?? e).slice(0, 120) }; /* sizes alone are still useful */ }
 				out.push({ ...pad, ref: String(c.getState_Designator()), footprint: String(c.getState_Footprint()?.name ?? ''), w_mm: toMm(Math.abs(b.maxX - b.minX)), h_mm: toMm(Math.abs(b.maxY - b.minY)), off_x_mm: toMm((b.minX + b.maxX) / 2 - c.getState_X()), off_y_mm: toMm((b.minY + b.maxY) / 2 - c.getState_Y()), rot0: Number(c.getState_Rotation()) || 0 });
 			}
 		}

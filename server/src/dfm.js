@@ -131,7 +131,11 @@ export function judgeDfm(facts, holes = { vias: [], pads: [] }) {
     : row('slots', 'Slots', 'not-checked', undefined, '', { note: 'no slots found' }));
 
   // Annular ring of plated through-hole pads when outer pad dimensions are supplied alongside drill dimensions
-  const ringed = holes.pads.filter(p => p.plated && Number.isFinite(p.pad_w_mm) && Number.isFinite(p.pad_h_mm) && Number.isFinite(p.w_mm) && Number.isFinite(p.h_mm));
+  const readable = holes.pads.filter(p => p.plated && Number.isFinite(p.pad_w_mm) && Number.isFinite(p.pad_h_mm) && Number.isFinite(p.w_mm) && Number.isFinite(p.h_mm));
+  // a plated pad whose copper is narrower than its own drill cannot exist: EasyEDA gave a wrong pad size (seen on an oval shield pad: 0.03 mm), so
+  // that pad is left out of the ring check and named in the note, not reported as a manufacturing failure
+  const impossible = p => { const [ps, pl] = [p.pad_w_mm, p.pad_h_mm].sort((x, y) => x - y), [hs, hl] = [p.w_mm, p.h_mm].sort((x, y) => x - y); return ps < hs - 1e-9 || pl < hl - 1e-9; };
+  const ringed = readable.filter(p => !impossible(p)), unreadable = readable.length - ringed.length;
   if (ringed.length) {
     const minExtra = Math.min(...ringed.map(p => {
       // a rotated slot pad has width and height swapped against its hole: compare short side with short side, long with long
@@ -139,8 +143,8 @@ export function judgeDfm(facts, holes = { vias: [], pads: [] }) {
       return Math.min(ps - hs, pl - hl);
     }));
     const arSt = minExtra + 1e-9 < L.pthRingExtraMm.minimum ? 'fail' : minExtra + 1e-9 < L.pthRingExtraMm.recommended ? 'warn' : 'pass';
-    out.push(row('annular', 'Annular ring of plated pads', arSt, `min ${f2(minExtra)} mm (pad minus hole)`, `>= ${L.pthRingExtraMm.minimum} mm (recommended ${L.pthRingExtraMm.recommended})`));
-  } else out.push(row('annular', 'Annular ring of plated pads', 'not-checked', undefined, '', { note: 'pad copper dimensions not provided; verify in JLC DFM checker' }));
+    out.push(row('annular', 'Annular ring of plated pads', arSt, `min ${f2(minExtra)} mm (pad minus hole)`, `>= ${L.pthRingExtraMm.minimum} mm (recommended ${L.pthRingExtraMm.recommended})`, unreadable ? { note: `${unreadable} pad(s) reported a copper size smaller than their drill (a wrong reading from EasyEDA): not counted; check them on the order page` } : {}));
+  } else out.push(row('annular', 'Annular ring of plated pads', 'not-checked', undefined, '', { note: unreadable ? `${unreadable} pad(s) reported a copper size smaller than their drill (a wrong reading from EasyEDA): verify in the JLC DFM checker` : 'pad copper dimensions not provided; verify in JLC DFM checker' }));
 
   for (const [id, name] of [['silk', 'Silkscreen text'], ['bga', 'BGA pads'], ['smt', 'SMT assembly rules']])
     out.push(row(id, name, 'not-checked', undefined, '', { note: 'not implemented here; use EasyEDA\'s JLC DFM checker extension or the order page' }));

@@ -19,7 +19,7 @@ const offset = (p, rotation) => {
 const dims = (p, rotation) => (Math.abs(((((rotation ?? 0) - (p.rot0 ?? 0)) % 180) + 180) % 180 - 90) < 1e-6 ? { w: p.h_mm, h: p.w_mm } : { w: p.w_mm, h: p.h_mm });
 
 // Turn a part so its body faces the board edge. The pads of a connector sit at the back, the mouth is on the far side of the body, so the vector
-// from the pad centre to the middle of the box must point out of the board. Needs pad_x_mm/pad_y_mm (extension 0.44.0); returns undefined without
+// from the pad centre to the middle of the box must point out of the board. Needs pad_x_mm/pad_y_mm (extension 0.45.0); returns undefined without
 // them or when the box middle and the pads coincide (symmetrical part). rotation is counter-clockwise, y up: the convention of offset().
 const OUT = { left: [-1, 0], right: [1, 0], top: [0, 1], bottom: [0, -1] };
 export function facingRotation(p, edge) {

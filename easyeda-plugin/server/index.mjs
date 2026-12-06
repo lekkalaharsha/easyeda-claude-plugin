@@ -41856,15 +41856,20 @@ function judgeDfm(facts, holes = { vias: [], pads: [] }) {
     if (s.plated ? w < L.slotCopperMm.width || l < L.slotCopperMm.length : w < L.slotNoCopperMinWidthMm) bad.push(`${s.plated ? "plated" : "non-plated"} slot ${f2(w)} x ${f2(l)} mm`);
   }
   out.push(slots.length ? row("slots", "Slots", bad.length ? "fail" : "pass", bad.length ? bad.join("; ") : `${slots.length} slot(s)`, `plated >= ${L.slotCopperMm.width} x ${L.slotCopperMm.length} mm, non-plated width >= ${L.slotNoCopperMinWidthMm} mm`) : row("slots", "Slots", "not-checked", void 0, "", { note: "no slots found" }));
-  const ringed = holes.pads.filter((p) => p.plated && Number.isFinite(p.pad_w_mm) && Number.isFinite(p.pad_h_mm) && Number.isFinite(p.w_mm) && Number.isFinite(p.h_mm));
+  const readable = holes.pads.filter((p) => p.plated && Number.isFinite(p.pad_w_mm) && Number.isFinite(p.pad_h_mm) && Number.isFinite(p.w_mm) && Number.isFinite(p.h_mm));
+  const impossible = (p) => {
+    const [ps, pl] = [p.pad_w_mm, p.pad_h_mm].sort((x, y) => x - y), [hs, hl] = [p.w_mm, p.h_mm].sort((x, y) => x - y);
+    return ps < hs - 1e-9 || pl < hl - 1e-9;
+  };
+  const ringed = readable.filter((p) => !impossible(p)), unreadable = readable.length - ringed.length;
   if (ringed.length) {
     const minExtra = Math.min(...ringed.map((p) => {
       const [ps, pl] = [p.pad_w_mm, p.pad_h_mm].sort((a, b) => a - b), [hs, hl] = [p.w_mm, p.h_mm].sort((a, b) => a - b);
       return Math.min(ps - hs, pl - hl);
     }));
     const arSt = minExtra + 1e-9 < L.pthRingExtraMm.minimum ? "fail" : minExtra + 1e-9 < L.pthRingExtraMm.recommended ? "warn" : "pass";
-    out.push(row("annular", "Annular ring of plated pads", arSt, `min ${f2(minExtra)} mm (pad minus hole)`, `>= ${L.pthRingExtraMm.minimum} mm (recommended ${L.pthRingExtraMm.recommended})`));
-  } else out.push(row("annular", "Annular ring of plated pads", "not-checked", void 0, "", { note: "pad copper dimensions not provided; verify in JLC DFM checker" }));
+    out.push(row("annular", "Annular ring of plated pads", arSt, `min ${f2(minExtra)} mm (pad minus hole)`, `>= ${L.pthRingExtraMm.minimum} mm (recommended ${L.pthRingExtraMm.recommended})`, unreadable ? { note: `${unreadable} pad(s) reported a copper size smaller than their drill (a wrong reading from EasyEDA): not counted; check them on the order page` } : {}));
+  } else out.push(row("annular", "Annular ring of plated pads", "not-checked", void 0, "", { note: unreadable ? `${unreadable} pad(s) reported a copper size smaller than their drill (a wrong reading from EasyEDA): verify in the JLC DFM checker` : "pad copper dimensions not provided; verify in JLC DFM checker" }));
   for (const [id, name] of [["silk", "Silkscreen text"], ["bga", "BGA pads"], ["smt", "SMT assembly rules"]])
     out.push(row(id, name, "not-checked", void 0, "", { note: "not implemented here; use EasyEDA's JLC DFM checker extension or the order page" }));
   const count = (s) => out.filter((r) => r.status === s).length;
@@ -42962,7 +42967,7 @@ function bridgeCall(method, params, timeoutMs) {
     }
   });
 }
-var SERVER_VERSION = "0.46.0";
+var SERVER_VERSION = "0.46.2";
 var server = new McpServer({ name: "easyeda", version: SERVER_VERSION });
 var text = (s) => ({ content: [{ type: "text", text: s }] });
 var LONG_MS = Number(process.env.EASYEDA_BRIDGE_LONG_TIMEOUT_MS) || 6e5;
@@ -43658,7 +43663,7 @@ server.registerTool("easyeda_pcb_feasibility", {
   }
 });
 server.registerTool("easyeda_pcb_place_plan", {
-  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.44.0; the plan then says it turned the part). Board origin is the outline top-left, y negative downward. Read-only.",
+  description: "Compute PCB placement coordinates from intent, so you never do the coordinate arithmetic yourself. Reads the real size of every footprint. anchors: fixed parts, on an edge (edge top/bottom/left/right with along 0..1 and optional overhang_mm for an antenna hanging off the board) or at x_mm/y_mm or edge centre. clusters: small parts next to a placed part on one side (left/right/top/bottom; get the side from easyeda_pcb_pin_sides: put a decoupling capacitor on the side of its supply pin). Every other part is packed near the middle. Result: placements (give them to easyeda_pcb_place), warnings (a part that did not fit, a wanted spot that was taken) and unplaced. Sizes are bounding boxes (their offset from the part origin is read with the size, needs extension 0.42.0): always run easyeda_pcb_overlap_check after placing. An edge anchor without a rotation is turned so the part body (a connector's mouth) faces the board edge, read from the pad positions (needs extension 0.45.0; the plan then says it turned the part). Board origin is the outline top-left, y negative downward. Read-only.",
   inputSchema: {
     width_mm: external_exports.number().min(5).max(500),
     height_mm: external_exports.number().min(5).max(500),
