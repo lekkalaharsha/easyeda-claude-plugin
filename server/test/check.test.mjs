@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { designCheck, judgeFeasibility, judgeRoute, slotViolationPoints } from '../src/check.js';
+import { designCheck, judgeFeasibility, judgeRoute, slotViolationPoints, netsToReroute } from '../src/check.js';
 
 const r = designCheck({
 	nets: [
@@ -65,3 +65,12 @@ assert.deepEqual(slotViolationPoints([
   [{ x_mm: 9.04, y_mm: -9.05 }, { x_mm: 12, y_mm: -3 }]);
 assert.deepEqual(slotViolationPoints(undefined), []);
 console.log('slot points ok');
+{
+  // C2: nets at the error points; pads count only for unconnected errors; kept nets are skipped; points without coordinates ignored
+  const drc = [{ type: 'Safe Spacing', x_mm: 1, y_mm: 1 }, { type: 'Connection', x_mm: 5, y_mm: 5 }, { type: 'Rule' }];
+  const near = [{ tracks: [{ net: 'SDA' }, { net: 'GND' }], pads: [{ net: 'U1_PAD' }] }, { pads: [{ net: 'VBUS' }], vias: [{ net: 'SCL' }] }];
+  assert.deepEqual(netsToReroute(drc, near, ['GND']), { nets: ['SCL', 'SDA', 'VBUS'], points: 2, skipped: ['GND'] });
+  assert.deepEqual(netsToReroute([], []).nets, []);
+  console.log('nets to reroute ok');
+}
+

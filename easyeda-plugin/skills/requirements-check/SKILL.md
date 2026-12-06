@@ -17,6 +17,7 @@ Read-only. This skill turns the user's spec into requirements that can be checke
 
    Show the list to the user before checking. Missing numbers ("long battery life") are a finding: ask for a target.
 2. **Gather evidence** (read-only): `easyeda_schematic_components`, `easyeda_schematic_nets`, `easyeda_design_check`, `easyeda_verify_parts` for key parts, and the PCB tools if a PCB exists (`easyeda_pcb_components`, `easyeda_pcb_feasibility` for the size, `easyeda_drc_run`).
+   When the requirements can be written as JSON (rails, interfaces, MCU, parts, part count, board size and layers), save them to a `.json` file and run `easyeda_requirements_check` with its path: it answers each line pass, fail or not checked. Lines it cannot judge (battery life, cost, EMC) stay for you.
 3. **Check each requirement** and give it one status:
    - **met**: name the part, net or value that proves it.
    - **not met**: say why, then give the fix.

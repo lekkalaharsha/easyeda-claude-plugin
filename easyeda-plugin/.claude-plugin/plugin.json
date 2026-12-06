@@ -1,6 +1,6 @@
 {
   "name": "easyeda",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "description": "Design, check and lay out EasyEDA Pro schematics and PCBs from Claude Code: circuit blocks, ERC/DRC, routing with verification, power widths, undo checkpoints and fab export, through a paired local bridge extension.",
   "author": { "name": "The EasyEDA Claude plugin contributors" },
   "license": "Apache-2.0",

@@ -23,6 +23,7 @@ var __ext = (() => {
   __export(index_exports, {
     HANDLERS: () => HANDLERS,
     activate: () => activate,
+    choosePort: () => choosePort,
     connect: () => connect,
     csvSafe: () => csvSafe,
     disconnect: () => disconnect,
@@ -36,7 +37,7 @@ var __ext = (() => {
     uuid: "6fcaf6df69c5f4eb57138f601c06641c",
     displayName: "Claude Bridge",
     description: "Connects EasyEDA Pro to Claude Code over a paired local WebSocket (127.0.0.1) so Claude can read and edit your schematic and PCB, run ERC/DRC and export fab files.",
-    version: "0.46.0",
+    version: "0.47.0",
     publisher: "easyeda-claude",
     engines: {
       eda: "^3.2.0"
@@ -80,6 +81,11 @@ var __ext = (() => {
               id: "reset-pairing",
               title: "Reset Pairing Code",
               registerFn: "resetPairing"
+            },
+            {
+              id: "choose-port",
+              title: "Choose Port",
+              registerFn: "choosePort"
             }
           ]
         }
@@ -103,6 +109,11 @@ var __ext = (() => {
               id: "reset-pairing",
               title: "Reset Pairing Code",
               registerFn: "resetPairing"
+            },
+            {
+              id: "choose-port",
+              title: "Choose Port",
+              registerFn: "choosePort"
             }
           ]
         }
@@ -126,6 +137,11 @@ var __ext = (() => {
               id: "reset-pairing",
               title: "Reset Pairing Code",
               registerFn: "resetPairing"
+            },
+            {
+              id: "choose-port",
+              title: "Choose Port",
+              registerFn: "choosePort"
             }
           ]
         }
@@ -294,6 +310,16 @@ var __ext = (() => {
     if (pin.y === minY)
       return [pin.x, pin.y - len];
     return [pin.x, pin.y + len];
+  }
+  function staggeredStubEnd(pin, pins, occupied, len) {
+    const near = (x, y) => [...occupied].some((k) => {
+      const [ox, oy] = k.split(",").map(Number);
+      return (ox !== x || oy !== y) && Math.abs(ox - x) < 25 && Math.abs(oy - y) < 25;
+    });
+    let end = stubEnd(pin, pins, len);
+    for (let step = 1; step <= 3 && near(end[0], end[1]); step++)
+      end = stubEnd(pin, pins, len + 40 * step);
+    return end;
   }
   function labelKind(net) {
     if (/^[ADP]?GND\w*$/i.test(net) || /^VSS/i.test(net))
@@ -551,7 +577,18 @@ var __ext = (() => {
     return { found, returned: batch.length, sample: first ? [...Object.keys(first), ...Object.keys(first.otherProperty ?? {}).map((k) => `otherProperty.${k}`)] : void 0 };
   }
   var WS_ID = "claude-bridge";
-  var SERVER_URL = "ws://127.0.0.1:52741";
+  var PORT_KEY = "bridgePort";
+  var BRIDGE_PORTS = [52741, 52742, 52743, 52744];
+  function serverUrl() {
+    let p = 52741;
+    try {
+      const stored = Number(eda.sys_Storage.getExtensionUserConfig(PORT_KEY));
+      if (BRIDGE_PORTS.includes(stored))
+        p = stored;
+    } catch {
+    }
+    return `ws://127.0.0.1:${p}`;
+  }
   var positiveCount = (v, depth = 0) => depth < 6 && v != null && typeof v === "object" && Object.entries(v).some(([k, x]) => /count|total/i.test(k) && Number(x) > 0 || positiveCount(x, depth + 1));
   function settleCheck(tree, items, label) {
     if (!items.length && !Array.isArray(tree) && positiveCount(tree))
@@ -624,7 +661,14 @@ var __ext = (() => {
     // fail while the PCB tab is in front, and Claude had no way to change that (gap G30).
     switch_document: async (p) => {
       const want = p.kind === "pcb" ? 3 : 1;
-      const { pages, pcb } = await projectDocs();
+      if (p.board !== void 0) {
+        chosenBoard = "";
+        const names = (await projectDocs()).boards;
+        if (!names.includes(String(p.board)))
+          throw new Error(`no board "${String(p.board)}" in this project (boards: ${names.join(", ") || "none"})`);
+        chosenBoard = String(p.board);
+      }
+      const { pages, pcb, boards, board } = await projectDocs();
       const uuid = want === 3 ? pcb : p.page ? pages.find((x) => x.uuid === String(p.page))?.uuid : pages[0]?.uuid;
       if (!uuid)
         throw new Error(want === 3 ? "This project has no PCB yet: Design > Convert to PCB first." : p.page ? `No schematic page ${String(p.page)} in this project.` : "This project has no schematic.");
@@ -632,7 +676,7 @@ var __ext = (() => {
       if (now?.documentType !== want || now?.uuid !== uuid)
         await open(uuid, want);
       const d = await eda.dmt_SelectControl.getCurrentDocumentInfo();
-      return { documentType: d?.documentType, uuid: d?.uuid, pages: pages.map((x) => ({ uuid: x.uuid, name: x.name })), pcb };
+      return { documentType: d?.documentType, uuid: d?.uuid, pages: pages.map((x) => ({ uuid: x.uuid, name: x.name })), pcb, board, boards };
     },
     // Swap the library device of a placed part for another one by LCSC number, keeping its place and wires (gaps G20, G34).
     // EasyEDA decides whether the swap is allowed (same pins within its tolerance) and changes nothing when it says no.
@@ -1605,12 +1649,22 @@ var __ext = (() => {
       throw new Error("invalid rectangle");
     return poly;
   }
+  var chosenBoard = "";
   async function projectDocs() {
     const items = (await eda.dmt_Project.getCurrentProjectInfo())?.data ?? [];
-    const board = items.find((d) => d.itemType === "Board");
+    const all = items.filter((d) => d.itemType === "Board");
+    const boards = all.map((b) => String(b.name ?? ""));
+    let board = all[0];
+    if (chosenBoard) {
+      board = all.find((b) => b.name === chosenBoard);
+      if (!board) {
+        chosenBoard = "";
+        throw new Error(`the chosen board is not in this project (boards: ${boards.join(", ") || "none"}); choose one with easyeda_open_document board`);
+      }
+    }
     const sch = board?.schematic ?? items.find((d) => /schematic/i.test(d.itemType ?? ""));
     const pcb = board?.pcb?.uuid ?? items.find((d) => /^(?:cbb )?pcb$/i.test(d.itemType ?? ""))?.uuid;
-    return { pages: sch?.page ?? [], pcb };
+    return { pages: sch?.page ?? [], pcb, boards, board: board?.name };
   }
   var settle = () => new Promise((r) => setTimeout(r, 1500));
   async function documentReady(tab) {
@@ -1726,7 +1780,7 @@ var __ext = (() => {
     }
     if (!pin)
       throw new Error(`pin "${pinKey}" not found. Pins: ${all.join(", ")}`);
-    const [ex, ey] = stubEnd(pin, pins, STUB);
+    const [ex, ey] = staggeredStubEnd(pin, pins, occupied, STUB);
     if (occupied.has(`${ex},${ey}`))
       throw new Error(`stub end (${ex},${ey}) would touch another pin or label; move the part first`);
     const wire = await eda.sch_PrimitiveWire.create([pin.x, pin.y, ex, ey]);
@@ -1803,15 +1857,23 @@ var __ext = (() => {
       if (nets.size)
         plan.push({ pin: pin.number, net: [...nets][0] });
     }
+    const before = await eda.sys_FileManager.getDocumentSource().catch(() => void 0);
+    const undo = async (why) => {
+      const back = before ? await eda.sys_FileManager.setDocumentSource(before).catch(() => false) : false;
+      throw new Error(`${why}; ${back ? `the page was put back as it was, ${part} did not move` : `the page could NOT be put back: check ${part}'s connections (or restore a schematic checkpoint)`}`);
+    };
     if (remove.size) {
       await Promise.allSettled([eda.sch_PrimitiveWire.delete([...remove]), eda.sch_PrimitiveComponent.delete([...remove])]);
     }
-    if (!await eda.sch_PrimitiveComponent.modify(id, { x, y }))
-      throw new Error(`EasyEDA could not move ${part}`);
+    if (!await eda.sch_PrimitiveComponent.modify(id, { x, y }).catch(() => false))
+      return undo(`EasyEDA could not move ${part}`);
     const occupied = await occupiedPoints();
     const reconnected = [];
     for (const { pin, net } of plan) reconnected.push({ pin, net, ...await connectPin(id, pin, net, occupied).then(() => ({ ok: true }), (e) => ({ ok: false, error: describeError(e) })) });
-    return { to: [x, y], removed: remove.size, reconnected };
+    const failed = reconnected.filter((r) => !r.ok);
+    if (failed.length)
+      return undo(`pin ${failed.map((f) => `${f.pin} (${f.net}): ${f.error}`).join("; ")} could not be reconnected`);
+    return { to: [x, y], removed: remove.size, reconnected, atomic: !!before };
   }
   var STUB = 30;
   async function pinsOf(primitiveId) {
@@ -1950,7 +2012,7 @@ var __ext = (() => {
   var RETRY_TIMER = "claude-bridge-retry";
   var announced = false;
   function register() {
-    return eda.sys_WebSocket.register(WS_ID, SERVER_URL, onMessage, () => {
+    return eda.sys_WebSocket.register(WS_ID, serverUrl(), onMessage, () => {
     });
   }
   var lastSeen = 0;
@@ -2011,6 +2073,29 @@ var __ext = (() => {
     }
     toast("Pairing code cleared. Connecting: enter the code Claude shows.", "info");
     connect();
+  }
+  function choosePort() {
+    try {
+      eda.sys_Dialog.showInputDialog(
+        `Port of the Claude session to connect to: ${BRIDGE_PORTS.join(", ")}. 52741 is the first session; ask Claude "check the bridge status" to see its port.`,
+        `Now: ${serverUrl().split(":").pop()}`,
+        "Claude Bridge port",
+        "text",
+        "",
+        { placeholder: "52741", maxlength: 5 },
+        (value) => {
+          const p = Number(String(value ?? "").trim());
+          if (!BRIDGE_PORTS.includes(p)) {
+            if (String(value ?? "").trim())
+              toast(`Not a Claude Bridge port. Use one of ${BRIDGE_PORTS.join(", ")}.`, "error");
+            return;
+          }
+          void Promise.resolve(eda.sys_Storage.setExtensionUserConfig(PORT_KEY, p)).then(() => connect());
+        }
+      );
+    } catch (err) {
+      toast(`Cannot show the port dialog (${describeError(err)}).`, "error");
+    }
   }
   function disconnect() {
     try {

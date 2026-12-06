@@ -16,6 +16,7 @@ const ADDITIVE = {
   easyeda_pcb_create_board_outline: 'adds an outline',
   easyeda_pcb_create_pour: 'adds a copper area', easyeda_pcb_add_track: 'adds one track', easyeda_pcb_add_via: 'adds one via', easyeda_pcb_add_hole: 'adds one hole',
   easyeda_pcb_rebuild_pours: 'refills copper areas from their own outlines', easyeda_pcb_set_net_width: 'backs up the design rules first (restore tool)',
+  easyeda_board_manifest: 'writes one JSON file under ~/easyeda-backups/manifests; the design is untouched', easyeda_bom_report: 'writes an HTML page and a snapshot under ~/easyeda-backups/reports; the design is untouched',
   easyeda_open_document: 'changes which tab is in front, nothing else', easyeda_pcb_freeroute_cancel: 'stops the router; the board is untouched', easyeda_review_report: 'writes one HTML file under the backups folder; the design is not changed', easyeda_verify_fab_package: 'reads exported files and writes one HTML report under the backups folder; the design is not changed', easyeda_project_create: 'creates a new empty project; the open one is untouched', easyeda_pcb_net_report: 'reads tracks; may write one CSV under the backups folder', easyeda_pcb_define_groups: 'only adds pairs, classes and groups, needs a PCB checkpoint, dry run by default', easyeda_review_file: 'reads one .enet file and may write one HTML report; no design is touched',
 };
 const writes = tools.filter(t => !t.annotations?.readOnlyHint).map(t => t.name);

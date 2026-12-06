@@ -202,6 +202,21 @@ export function stubEnd(pin: { x: number; y: number }, pins: Array<{ x: number; 
 	return [pin.x, pin.y + len];
 }
 
+/**
+ * B10 (gap G22): labels on neighbouring pins (10 units apart) stacked on each other. A label that would land within 25 units of an
+ * occupied point gets a longer stub, staggered by 40 per step (three steps at most). The caller still refuses an exact clash.
+ */
+export function staggeredStubEnd(pin: { x: number; y: number }, pins: Array<{ x: number; y: number }>, occupied: Set<string>, len: number): [number, number] {
+	const near = (x: number, y: number): boolean => [...occupied].some((k) => {
+		const [ox, oy] = k.split(',').map(Number);
+		return (ox !== x || oy !== y) && Math.abs(ox - x) < 25 && Math.abs(oy - y) < 25;
+	});
+	let end = stubEnd(pin, pins, len);
+	for (let step = 1; step <= 3 && near(end[0], end[1]); step++)
+		end = stubEnd(pin, pins, len + 40 * step);
+	return end;
+}
+
 /** Which net-label symbol a net gets: GND-like -> ground flag, supply-like -> power flag, everything else -> net port. */
 export function labelKind(net: string): 'ground' | 'power' | 'port' {
 	if (/^[ADP]?GND\w*$/i.test(net) || /^VSS/i.test(net))

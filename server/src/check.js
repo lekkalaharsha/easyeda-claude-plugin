@@ -141,3 +141,20 @@ export function judgeFeasibility(parts, board, opts = {}) {
 		...(suggested ? { suggestedBoard_mm: suggested, suggestedFor: `density ${target}` } : {}),
 	};
 }
+
+/**
+ * C2: the nets to delete and route again for DRC errors. drc = EasyEDA DRC items; nearby(point) = the copper read around each
+ * error point ({tracks, pads, vias} with nets). Nets in keep are never chosen. Returns {nets, points, skipped}.
+ */
+export function netsToReroute(drc, nearbyAt, keep = []) {
+	const points = (Array.isArray(drc) ? drc : []).filter(v => Number.isFinite(v?.x_mm) && Number.isFinite(v?.y_mm)).slice(0, 10);
+	const nets = new Set();
+	const skipped = new Set();
+	points.forEach((pt, i) => {
+		const near = nearbyAt[i] ?? {};
+		// tracks and vias are what a re-route changes; a pad's net counts only for unconnected errors (the pad itself cannot move)
+		const found = [...(near.tracks ?? []), ...(near.vias ?? []), ...(/connection/i.test(String(pt.type ?? '')) ? near.pads ?? [] : [])].map(o => o?.net).filter(Boolean);
+		for (const n of found) (keep.includes(n) ? skipped : nets).add(n);
+	});
+	return { nets: [...nets].sort(), points: points.length, skipped: [...skipped].sort() };
+}

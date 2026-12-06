@@ -31,3 +31,16 @@ assert.equal(compactParts(raw, { limit: 2 }).next, 2);
 // two different parts under one designator (seen live: a second schematic) is reported
 assert.deepEqual(compactParts([...raw, { componentType: 'part', designator: 'U2', supplierId: 'C9' }]).duplicateDesignators, ['U2']);
 console.log('calc ok');
+{
+  // a 0.3 mm via with 25 um plating carries roughly 1-2 A at 10 C rise and has a few milliohm (common calculators agree on that range)
+  const v = calc('via_current', { drill_mm: 0.3 });
+  assert.ok(v.current_a > 0.8 && v.current_a < 2.5, JSON.stringify(v));
+  assert.ok(v.resistance_mohm > 0.5 && v.resistance_mohm < 5, JSON.stringify(v));
+  assert.ok(calc('via_current', { drill_mm: 0.6 }).current_a > v.current_a, 'a bigger via carries more');
+  // AO3400-class part: 30 mohm, 3 A, 100 C/W -> 0.27 W x 1.5 = 0.405 W, 65.5 C
+  const m = calc('mosfet_thermal', { rds_on_mohm: 30, current_a: 3, theta_ja: 100 });
+  assert.equal(m.power_w, 0.405); assert.equal(m.junction_c, 65.5); assert.equal(m.ok, true);
+  assert.equal(calc('mosfet_thermal', { rds_on_mohm: 30, current_a: 10, theta_ja: 100 }).ok, false, '10 A through 30 mohm in SOT-23 overheats');
+  assert.throws(() => calc('mosfet_thermal', { rds_on_mohm: 30, current_a: 3, theta_ja: 100, duty: 2 }), /duty/);
+  console.log('calc via and mosfet ok');
+}

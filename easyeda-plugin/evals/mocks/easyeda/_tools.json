@@ -1486,7 +1486,7 @@
     },
     {
       "name": "easyeda_calc",
-      "description": "Design calculations, no EasyEDA needed. type: track_width, ldo, crystal_caps, feedback_divider, microstrip, diff_pair, led_resistor. params: track_width {current_a, rise_c?, copper_oz?, inner?}; ldo {vin, vout, current_a, theta_ja, ambient_c?, tj_max_c?}; crystal_caps {load_pf, stray_pf?}; feedback_divider {vref, r_top, r_bottom}; led_resistor {supply_v, vf, current_ma}; microstrip {width_mm, height_mm, er?, thickness_mm?}; diff_pair {same plus gap_mm}. Datasheet values must come from the datasheet.",
+      "description": "Design calculations, no EasyEDA needed. type: track_width, ldo, crystal_caps, feedback_divider, microstrip, diff_pair, via_current, mosfet_thermal, led_resistor. params: track_width {current_a, rise_c?, copper_oz?, inner?}; ldo {vin, vout, current_a, theta_ja, ambient_c?, tj_max_c?}; crystal_caps {load_pf, stray_pf?}; feedback_divider {vref, r_top, r_bottom}; led_resistor {supply_v, vf, current_ma}; microstrip {width_mm, height_mm, er?, thickness_mm?}; diff_pair {same plus gap_mm}. via_current {drill_mm, plating_um?, rise_c?, board_mm?}; mosfet_thermal {rds_on_mohm, current_a, theta_ja, ambient_c?, tj_max_c?, duty?, hot_factor?}. Datasheet values must come from the datasheet.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1499,6 +1499,8 @@
               "feedback_divider",
               "microstrip",
               "diff_pair",
+              "via_current",
+              "mosfet_thermal",
               "led_resistor"
             ]
           },
@@ -1613,7 +1615,7 @@
     },
     {
       "name": "easyeda_review_file",
-      "description": "Review a design from an exported EasyEDA netlist file (.enet, export type JLCEDA) with no EasyEDA running. Same rules as easyeda_review plus unconnected power pins and unconnected pins (the file lists them). write_report also saves the one-file HTML report. A list of leads, never an approval.",
+      "description": "Review a design from an exported EasyEDA netlist file (.enet, export type JLCEDA) or a KiCad netlist (.net, from kicad-cli sch export netlist) with no EasyEDA running. Same rules as easyeda_review plus unconnected power pins and unconnected pins (the file lists them). write_report also saves the one-file HTML report. A list of leads, never an approval.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2122,6 +2124,88 @@
       }
     },
     {
+      "name": "easyeda_board_manifest",
+      "description": "Write board-manifest.json for other tools (for example a firmware plugin): parts with LCSC numbers, MCUs, power rails, programming interfaces, buses found on net names (I2C, SPI, UART, USB, CAN, SWD) and every MCU signal pin with its net. Read from the open schematic; nothing in EasyEDA changes. The file goes to ~/easyeda-backups/manifests unless write is false.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "write": {
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_test_points",
+      "description": "Read-only: which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Returns the list and a placement suggestion; it places nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_requirements_check",
+      "description": "Check the open design against a requirements file (JSON): {\"rails\":[{\"net\":\"3V3\",\"volts\":3.3}], \"interfaces\":[\"USB-C\",\"SWD\",\"UART\",\"I2C\",\"SPI\",\"CAN\",\"USB\"], \"mcu\":\"ESP32-C3\", \"parts\":[{\"lcsc\":\"C6186\",\"count\":1}], \"max_parts\":60, \"board\":{\"max_w_mm\":50,\"max_h_mm\":30,\"layers\":2}}. Every line is answered pass, fail or not checked (board size and layers need an open PCB). Checked from names, so a pass is a lead, not a sign-off.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 500,
+            "description": "path of the requirements .json file"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "easyeda_bom_report",
+      "description": "BOM of the open schematic as an interactive HTML page (filter box, sortable columns, LCSC links, parts without an LCSC number marked) plus a snapshot file for later comparison. compare_with = an earlier snapshot (.bom.json) gives what was added, removed and changed per designator. Files go to ~/easyeda-backups/reports. Prices and stock are not included (no live supplier data).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "compare_with": {
+            "description": "path of an earlier .bom.json snapshot",
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 500
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "easyeda_find_part",
       "description": "Find the best library part for a manufacturer part number (or an LCSC number): tries the exact number, shorter family prefixes and the package, de-duplicates and ranks by exact match, same family, package and JLC basic class. Returns verdict found / only-alternatives / not-found and up to `limit` compact candidates (lcsc, mpn, footprint, class, datasheet, uuid, libraryUuid, match). Use this instead of easyeda_schematic_search_device for named parts; then easyeda_verify_parts on the pick. Never use an alternative without telling the user. Read-only.",
       "inputSchema": {
@@ -2423,6 +2507,34 @@
       }
     },
     {
+      "name": "easyeda_pcb_fix_drc",
+      "description": "Try to clear DRC errors automatically: saves a PCB checkpoint, reads the copper at each error point, deletes the tracks of those nets and routes them again with EasyEDA's router, then runs DRC. At most `tries` rounds (default 2, max 3); a round that does not lower the error count is undone (the board goes back to the checkpoint) and the loop stops. It does not move parts: errors that need a part moved are reported back. keep: nets never to delete (default GND-like nets are allowed).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tries": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "keep": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "destructiveHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "easyeda_pcb_freeroute_status",
       "description": "Is FreeRouting running, and for how long. Read-only; works while the routing call is still waiting.",
       "inputSchema": {
@@ -2466,6 +2578,12 @@
           "page": {
             "type": "string",
             "maxLength": 64
+          },
+          "board": {
+            "description": "board name in a project with several boards (easyeda_project_info lists them); every later call works on that board until another is chosen. Needs extension 0.47.0",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
           }
         },
         "required": [
@@ -2516,6 +2634,12 @@
                 "hole_mm"
               ]
             }
+          },
+          "slot_fence_mm": {
+            "description": "size of each slot_retry fence, default 0.6 mm; a spot the DRC names again in the second retry gets a fence 1.5 times bigger (at most 2 mm)",
+            "type": "number",
+            "minimum": 0.3,
+            "maximum": 2
           },
           "slot_retry": {
             "description": "default false. When the finished route leaves \"Slot Region\" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool",

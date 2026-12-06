@@ -21,6 +21,7 @@ description: Use when assigning microcontroller pins in an EasyEDA design (ESP32
    - PWM for motors on pins with LEDC/timer channels; I2C on any GPIO (ESP32) but keep SDA/SCL together; UART0 free for flashing/logs.
    Check the symbol itself with `easyeda_check_pinout` against the datasheet's pin table before trusting its pin numbers.
 3. Output the table `Function | Net | GPIO | Notes` and, when asked, a firmware header generated from the **nets actually in the schematic**:
+4. For another tool or the firmware plugin, `easyeda_board_manifest` writes `board-manifest.json` (MCU signal pins with nets, rails, buses, programming interface). It describes the board; it generates no firmware.
    ```c
    // pins.h - generated from <project> schematic
    #define PIN_I2C_SDA   8

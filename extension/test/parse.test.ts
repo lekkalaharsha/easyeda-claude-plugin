@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types test/parse.test.ts
 import assert from 'node:assert/strict';
-import { deletableKind, pourLayerId, buildNets, flattenDrc, hmacSha256Hex, labelKind, lcscOf, matchLcsc, mergePages, normalizePairingCode, parseProtelNets, portRotation, retryDecision, setSheetSize, sha256, stubEnd, utf8 } from '../src/parse.ts';
+import { deletableKind, pourLayerId, buildNets, flattenDrc, hmacSha256Hex, labelKind, lcscOf, matchLcsc, mergePages, normalizePairingCode, parseProtelNets, portRotation, retryDecision, setSheetSize, sha256, stubEnd, staggeredStubEnd, utf8 } from '../src/parse.ts';
 
 const netlist = '[\r\nU1\r\nSOT-223\r\nAMS1117\r\n]\r\n(\r\nGND\r\nU1-1\r\nC1-2\r\n)\r\n(\r\nN$5\r\nR1-1\r\n)\r\n';
 assert.deepEqual(parseProtelNets(netlist), [
@@ -155,3 +155,13 @@ for (const [id, kind] of [['a', 'line'], ['b', 'via'], ['c', 'pad'], ['d', 'pour
 	assert.equal(deletableKind(id, sets), kind, id);
 assert.equal(deletableKind('zz', sets), undefined);
 console.log('delete kinds ok');
+// staggeredStubEnd (G22): the USB-C column, VBUS label already at 30 units; the GND pin 10 below would stack on it, so it goes out 70
+{
+  const col = [{ x: 0, y: 0 }, { x: 0, y: 10 }, { x: 0, y: 20 }];
+  assert.deepEqual(staggeredStubEnd(col[1], col, new Set(['-30,0']), 30), [-70, 10]);
+  assert.deepEqual(staggeredStubEnd(col[1], col, new Set(), 30), [-30, 10], 'nothing near: the normal stub');
+  assert.deepEqual(staggeredStubEnd(col[2], col, new Set(['-30,10', '-70,10']), 30), [-110, 20], 'two neighbours: a further step');
+  assert.deepEqual(staggeredStubEnd(col[1], col, new Set(['-30,10']), 30), [-30, 10], 'an exact clash is left for the caller to refuse');
+}
+console.log('stub stagger ok');
+

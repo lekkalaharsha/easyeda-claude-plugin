@@ -97,6 +97,7 @@ ext.on('message', d => {
   else if (method === 'pcb_document_source') ext.send(JSON.stringify({ id, result: { source: 'PCBHEAD-fake-source', document: { uuid: fake.pcbUuid } } }));
   else if (method === 'pcb_rules_snapshot') ext.send(JSON.stringify({ id, result: { config: { Physics: { Track: {} } }, netRules: [{ type: 'net', name: 'BATT+' }] } }));
   else if (method === 'pcb_set_net_width') ext.send(JSON.stringify(fake.netWidthOk ? { id, result: { profile: 'Power', width_mm: params.width_mm, nets: params.nets } } : { id, error: 'EasyEDA refused the net rules' }));
+  else if (method === 'verify_parts' && fake.verify) ext.send(JSON.stringify(fake.verify === 'down' ? { id, error: 'EasyEDA library offline' } : { id, result: fake.verify }));
   else if (method === 'pcb_nearby') ext.send(JSON.stringify({ id, result: fake.nearby ?? { tracks: [], vias: [] } }));
   else if (method === 'pcb_hole_keepouts') ext.send(JSON.stringify({ id, result: { holes: fake.holes ?? [] } }));
   else if (method === 'pcb_export_dsn') ext.send(JSON.stringify({ id, result: { dsn: fake.dsn ?? '(pcb demo)' } }));
@@ -235,6 +236,29 @@ assert.ok(!r.isError, r.content[0].text);
 fr = JSON.parse(r.content[0].text);
 assert.equal(fr.verdict, 'clean'); assert.equal(fr.keepouts.slotRetry.fencedPoints, 1);
 assert.deepEqual(fake.calls.map(x => x.method).filter(m => /clear_routing|dsn|ses|^drc$/.test(m)), ['pcb_export_dsn', 'pcb_import_ses', 'drc', 'pcb_clear_routing', 'pcb_export_dsn', 'pcb_import_ses', 'drc'], 'route, clear, route again');
+// B11: the fence size is a setting, and a spot named again after its fence gets a 1.5x bigger fence
+fake.drcSeq = [[slotErr], [slotErr], []]; fake.calls.length = 0;
+r = await run('easyeda_pcb_freeroute', { passes: 5, slot_retry: true, slot_fence_mm: 0.8 });
+assert.ok(!r.isError, r.content[0].text);
+fr = JSON.parse(r.content[0].text);
+assert.equal(fr.verdict, 'clean'); assert.equal(fr.keepouts.slotRetry.fencedPoints, 1, 'the same spot is grown, not fenced twice');
+assert.deepEqual(fr.keepouts.slotRetry.fenceMm, [1.2], '0.8 mm grown once to 1.2 mm');
+// C2: fix_drc re-routes the nets at the error points; a round that does not help is undone
+fake.calls.length = 0; fake.nearby = { tracks: [{ net: 'SDA', width_mm: 0.2 }], vias: [] };
+fake.drcSeq = [[slotErr, slotErr], [slotErr]];
+r = await run('easyeda_pcb_fix_drc', { tries: 1 });
+assert.ok(!r.isError, r.content[0].text);
+let fx = JSON.parse(r.content[0].text);
+assert.deepEqual([fx.errorsBefore, fx.errorsAfter], [2, 1]); assert.deepEqual(fx.rounds[0].nets, ['SDA']);
+assert.deepEqual(fake.calls.map(x => x.method).filter(m => /document_source|delete_tracks|auto_route|^drc$/.test(m)), ['pcb_document_source', 'drc', 'pcb_delete_tracks', 'pcb_auto_route', 'drc', 'pcb_document_source'], 'checkpoint, DRC, delete, route, DRC');
+fake.calls.length = 0; fake.drcSeq = [[slotErr], [slotErr, slotErr], [slotErr]];
+fx = JSON.parse((await run('easyeda_pcb_fix_drc', { tries: 3 })).content[0].text);
+assert.equal(fx.rounds.length, 1); assert.equal(fx.rounds[0].undone, true); assert.match(fx.stopped, /undone/);
+assert.ok(fake.calls.some(x => x.method === 'pcb_set_document_source'), 'worse result put back');
+fake.calls.length = 0; fake.nearby = { tracks: [], vias: [] }; fake.drcSeq = [[slotErr]];
+fx = JSON.parse((await run('easyeda_pcb_fix_drc', {})).content[0].text);
+assert.match(fx.stopped, /part moved/); assert.ok(!fake.calls.some(x => x.method === 'pcb_delete_tracks'), 'nothing deleted when no net is found');
+fake.nearby = undefined;
 fake.drc = []; fake.drcSeq = undefined;
 fake.dsn = '(pcb NOSES)'; fake.calls.length = 0;
 r = await run('easyeda_pcb_freeroute');
@@ -334,6 +358,19 @@ assert.equal(r.isError, true, 'dirty DRC blocks export in the server too');
 fake.drc = undefined;
 // set_net_width backs up the rules BEFORE changing them, so a refused change still has its backup
 const before = readdirSync(BACKUPS).filter(f => f.endsWith('.rules.json')).length;
+// C6/C9/C11/C14 tools run through the bridge (the fake has one unnamed part and no nets: empty but well-formed answers)
+{
+  let t = await run('easyeda_test_points', {}); assert.ok(!t.isError, t.content[0].text); assert.ok(Array.isArray(JSON.parse(t.content[0].text).missing));
+  t = await run('easyeda_bom_report', {}); assert.ok(!t.isError, t.content[0].text);
+  const bom = JSON.parse(t.content[0].text); assert.ok(bom.html.endsWith('.html') && bom.snapshot.endsWith('.bom.json'));
+  t = await run('easyeda_bom_report', { compare_with: bom.snapshot }); assert.equal(JSON.parse(t.content[0].text).compare.same, true, 'compared with itself: same');
+  t = await run('easyeda_bom_report', { compare_with: join(BACKUPS, 'x.json') }); assert.equal(t.isError, true, 'only .bom.json snapshots');
+  t = await run('easyeda_board_manifest', { write: false }); assert.ok(!t.isError, t.content[0].text); assert.ok(!JSON.parse(t.content[0].text).file);
+  const reqFile = join(BACKUPS, 'req.json'); writeFileSync(reqFile, JSON.stringify({ max_parts: 10 }));
+  t = await run('easyeda_requirements_check', { path: reqFile }); assert.equal(JSON.parse(t.content[0].text).results[0].ok, true);
+  writeFileSync(reqFile, '{oops'); t = await run('easyeda_requirements_check', { path: reqFile }); assert.equal(t.isError, true); assert.match(t.content[0].text, /not valid JSON/);
+  t = await run('easyeda_requirements_check', { path: '//host/share/req.json' }); assert.equal(t.isError, true); assert.match(t.content[0].text, /network paths/);
+}
 // sweep 2026-12-06: free spots use the real board size, not 45 x 45 mm
 fake.dsn = '(PCB "m" (resolution mm 1000) (structure (boundary (path signal 0 0 0 30 0 30 20 0 20 0 0)) (layer Top (type signal)) (layer Bot (type signal))))';
 r = await run('easyeda_pcb_find_free_spots', {});
@@ -349,6 +386,25 @@ fake.netWidthOk = false; fake.nearby = undefined; fake.dsn = undefined;
 r = await run('easyeda_pcb_set_net_width', { nets: ['BATT+'], width_mm: 0.8 });
 assert.equal(r.isError, true, 'refused change surfaced');
 assert.equal(readdirSync(BACKUPS).filter(f => f.endsWith('.rules.json')).length, before + 1, 'backup written before the change');
+{
+  // F-13: the backup names its PCB; it is not restored onto another PCB, and old bare backups still restore
+  const bf = readdirSync(BACKUPS).filter(f => f.endsWith('.rules.json')).sort().pop();
+  const saved = JSON.parse(readFileSync(join(BACKUPS, bf), 'utf8'));
+  assert.ok(saved.pcb, 'backup records the PCB');
+  assert.ok(saved.snapshot?.config, 'and the rules');
+  const prevPcb = fake.pcbUuid; fake.pcbUuid = 'pcb-other';
+  let rr = await run('easyeda_pcb_restore_design_rules', { file: bf });
+  assert.equal(rr.isError, true); assert.match(rr.content[0].text, /another PCB/);
+  fake.pcbUuid = prevPcb;
+  rr = await run('easyeda_pcb_restore_design_rules', { file: bf });
+  assert.ok(!rr.isError, rr.content[0].text);
+  assert.ok(fake.calls.some(c => c.method === 'pcb_restore_design_rules' && c.params.saved?.config), 'the snapshot itself is sent');
+  const old = 'rules-Old-2026-01-01T00-00-00-000Z.rules.json';
+  writeFileSync(join(BACKUPS, old), JSON.stringify({ config: { Physics: {} }, netRules: [] }));
+  rr = await run('easyeda_pcb_restore_design_rules', { file: old });
+  assert.ok(!rr.isError, 'an old backup without a PCB id still restores');
+  rmSync(join(BACKUPS, old));
+}
 // delete_all only lists the open page's components
 fake.calls.length = 0;
 r = await run('easyeda_schematic_delete_all', { confirm: 'DELETE ALL' });
@@ -395,6 +451,15 @@ r = await run('easyeda_schematic_place_block', { block: 'ldo_3v3_ap2112k', x: 0,
 assert.equal(r.isError, true, 'unknown port rejected before touching EasyEDA');
 r = await run('easyeda_pcb_place', { moves: [{ part: 'U3', x_mm: 22.5, y_mm: -12.9, rotation: 0 }] });
 assert.ok(!r.isError, 'pcb_place schema');
+// C8: part facts are cached and served, marked as cached, when EasyEDA cannot answer
+fake.verify = { C1525: { found: true, part: 'CL05B104KO5NNNC', class: 'Basic Part' } };
+r = await run('easyeda_verify_parts', { lcsc: ['C1525'] }); assert.equal(JSON.parse(r.content[0].text).C1525.found, true);
+fake.verify = 'down';
+r = await run('easyeda_verify_parts', { lcsc: ['C1525', 'C2'] });
+assert.ok(!r.isError, r.content[0].text);
+{ const v = JSON.parse(r.content[0].text); assert.equal(v.C1525.cached, true); assert.ok(v.C1525.readAt); assert.match(v.note, /read earlier.*missing/); }
+r = await run('easyeda_verify_parts', { lcsc: ['C2'] }); assert.equal(r.isError, true, 'nothing cached: the real error');
+fake.verify = undefined;
 r = await run('easyeda_verify_parts', { lcsc: ['nope'] });
 assert.equal(r.isError, true, 'verify_parts rejects non-LCSC ids');
 r = await run('easyeda_schematic_modify_sheet_size', { size: 'B5' });

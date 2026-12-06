@@ -5,7 +5,7 @@ import type { GeoPin } from './parse';
  * Protocol: server sends {id, method, params}; we reply {id, result} or {id, error}.
  */
 import manifest from '../extension.json';
-import { buildNets, deletableKind, flattenDrc, hmacSha256Hex, labelKind, matchLcsc, mergePages, normalizePairingCode, parseProtelNets, portRotation, pourLayerId, retryDecision, setSheetSize, stubEnd } from './parse';
+import { buildNets, deletableKind, flattenDrc, hmacSha256Hex, labelKind, matchLcsc, mergePages, normalizePairingCode, parseProtelNets, portRotation, pourLayerId, retryDecision, staggeredStubEnd, setSheetSize, stubEnd } from './parse';
 
 // LCSC numbers -> library devices. Matches by the number on each result; ids that no result carries are looked up
 // one at a time, where a single result can only be that part (EasyEDA 4.1 stopped putting supplierId on results).
@@ -24,7 +24,19 @@ async function lookupLcsc(ids: string[]): Promise<{ found: Map<string, ILIB_Devi
 }
 
 const WS_ID = 'claude-bridge';
-const SERVER_URL = 'ws://127.0.0.1:52741'; // must match EASYEDA_BRIDGE_PORT on the server
+// B7: 52741 unless the user chose another port of the server's list (a second Claude session listens on the next free one)
+const PORT_KEY = 'bridgePort';
+const BRIDGE_PORTS = [52741, 52742, 52743, 52744];
+function serverUrl(): string {
+	let p = 52741;
+	try {
+		const stored = Number(eda.sys_Storage.getExtensionUserConfig(PORT_KEY));
+		if (BRIDGE_PORTS.includes(stored))
+			p = stored;
+	}
+	catch {}
+	return `ws://127.0.0.1:${p}`;
+}
 
 type Handler = (params: Record<string, unknown>) => Promise<unknown>;
 
@@ -110,7 +122,14 @@ export const HANDLERS: Record<string, Handler> = {
 	// fail while the PCB tab is in front, and Claude had no way to change that (gap G30).
 	switch_document: async (p) => {
 		const want = p.kind === 'pcb' ? 3 : 1;
-		const { pages, pcb } = await projectDocs();
+		if (p.board !== undefined) {
+			chosenBoard = ''; // list every board, whatever was chosen before
+			const names = (await projectDocs()).boards;
+			if (!names.includes(String(p.board)))
+				throw new Error(`no board "${String(p.board)}" in this project (boards: ${names.join(', ') || 'none'})`);
+			chosenBoard = String(p.board);
+		}
+		const { pages, pcb, boards, board } = await projectDocs();
 		const uuid = want === 3 ? pcb : (p.page ? pages.find(x => x.uuid === String(p.page))?.uuid : pages[0]?.uuid);
 		if (!uuid)
 			throw new Error(want === 3 ? 'This project has no PCB yet: Design > Convert to PCB first.' : (p.page ? `No schematic page ${String(p.page)} in this project.` : 'This project has no schematic.'));
@@ -118,7 +137,7 @@ export const HANDLERS: Record<string, Handler> = {
 		if (now?.documentType !== want || now?.uuid !== uuid)
 			await open(uuid, want);
 		const d = await eda.dmt_SelectControl.getCurrentDocumentInfo();
-		return { documentType: d?.documentType, uuid: d?.uuid, pages: pages.map(x => ({ uuid: x.uuid, name: x.name })), pcb };
+		return { documentType: d?.documentType, uuid: d?.uuid, pages: pages.map(x => ({ uuid: x.uuid, name: x.name })), pcb, board, boards };
 	},
 	// Swap the library device of a placed part for another one by LCSC number, keeping its place and wires (gaps G20, G34).
 	// EasyEDA decides whether the swap is allowed (same pins within its tolerance) and changes nothing when it says no.
@@ -1159,13 +1178,24 @@ function rect(p: Record<string, unknown>): IPCB_Polygon {
 // "指定的主题消息在对应的画布内没有相关订阅". So open (or focus) the project's first board's schematic/PCB first.
 // shortcut: first board (or first standalone schematic/PCB) only - add a board param for multi-board projects.
 interface Page { uuid: string; name?: string }
-async function projectDocs(): Promise<{ pages: Page[]; pcb?: string }> {
-	interface Item { itemType?: string; schematic?: { page?: Page[] }; pcb?: { uuid: string }; page?: Page[]; uuid?: string }
+// B8 (gap G28): the board every later call works on; set by switch_document with a board name, first board otherwise
+let chosenBoard = '';
+async function projectDocs(): Promise<{ pages: Page[]; pcb?: string; boards: string[]; board?: string }> {
+	interface Item { itemType?: string; name?: string; schematic?: { page?: Page[] }; pcb?: { uuid: string }; page?: Page[]; uuid?: string }
 	const items = ((await eda.dmt_Project.getCurrentProjectInfo())?.data ?? []) as Item[];
-	const board = items.find(d => d.itemType === 'Board');
+	const all = items.filter(d => d.itemType === 'Board');
+	const boards = all.map(b => String(b.name ?? ''));
+	let board: Item | undefined = all[0];
+	if (chosenBoard) {
+		board = all.find(b => b.name === chosenBoard);
+		if (!board) {
+			chosenBoard = ''; // the board was renamed or the project changed: say so once, then fall back to the first
+			throw new Error(`the chosen board is not in this project (boards: ${boards.join(', ') || 'none'}); choose one with easyeda_open_document board`);
+		}
+	}
 	const sch = board?.schematic ?? items.find(d => /schematic/i.test(d.itemType ?? ''));
 	const pcb = board?.pcb?.uuid ?? items.find(d => /^(?:cbb )?pcb$/i.test(d.itemType ?? ''))?.uuid;
-	return { pages: sch?.page ?? [], pcb };
+	return { pages: sch?.page ?? [], pcb, boards, board: board?.name };
 }
 
 const settle = (): Promise<void> => new Promise(r => setTimeout(r, 1500));
@@ -1317,7 +1347,7 @@ async function connectPin(partId: string | string[], pinKey: string, net: string
 	}
 	if (!pin)
 		throw new Error(`pin "${pinKey}" not found. Pins: ${all.join(', ')}`);
-	const [ex, ey] = stubEnd(pin, pins, STUB);
+	const [ex, ey] = staggeredStubEnd(pin, pins, occupied, STUB); // labels on neighbouring pins no longer stack (G22)
 	if (occupied.has(`${ex},${ey}`))
 		throw new Error(`stub end (${ex},${ey}) would touch another pin or label; move the part first`);
 	const wire = await eda.sch_PrimitiveWire.create([pin.x, pin.y, ex, ey]);
@@ -1401,15 +1431,25 @@ async function movePart(part: string, x: number, y: number) {
 		if (nets.size)
 			plan.push({ pin: pin.number, net: [...nets][0] });
 	}
+	// B3 (F-35): all or nothing. The page source is kept before anything is deleted; if the move or any reconnection fails, the
+	// page is put back as it was, so a pin is never left without its net.
+	const before = await eda.sys_FileManager.getDocumentSource().catch(() => undefined);
+	const undo = async (why: string): Promise<never> => {
+		const back = before ? await eda.sys_FileManager.setDocumentSource(before).catch(() => false) : false;
+		throw new Error(`${why}; ${back ? `the page was put back as it was, ${part} did not move` : `the page could NOT be put back: check ${part}'s connections (or restore a schematic checkpoint)`}`);
+	};
 	if (remove.size) {
 		await Promise.allSettled([eda.sch_PrimitiveWire.delete([...remove]), eda.sch_PrimitiveComponent.delete([...remove])]);
 	}
-	if (!(await eda.sch_PrimitiveComponent.modify(id, { x, y })))
-		throw new Error(`EasyEDA could not move ${part}`);
+	if (!(await eda.sch_PrimitiveComponent.modify(id, { x, y }).catch(() => false)))
+		return undo(`EasyEDA could not move ${part}`);
 	const occupied = await occupiedPoints();
-	const reconnected = [];
+	const reconnected: Array<{ pin: string, net: string, ok: boolean, error?: string }> = [];
 	for (const { pin, net } of plan) reconnected.push({ pin, net, ...(await connectPin(id, pin, net, occupied).then(() => ({ ok: true }), e => ({ ok: false, error: describeError(e) }))) });
-	return { to: [x, y], removed: remove.size, reconnected };
+	const failed = reconnected.filter(r => !r.ok);
+	if (failed.length)
+		return undo(`pin ${failed.map(f => `${f.pin} (${f.net}): ${f.error}`).join('; ')} could not be reconnected`);
+	return { to: [x, y], removed: remove.size, reconnected, atomic: !!before };
 }
 
 const STUB = 30; // stub wire length in schematic units (10 mil) = 300 mil; 20 put labels on top of pin names (F5)
@@ -1581,7 +1621,7 @@ function register(): void {
 	// "Connected" is announced only after the server passed the pairing check (onPairingMessage). Verification is
 	// reset by each new challenge, NOT here: live (4.1.105) this open callback can run after the handshake finished,
 	// which un-verified a paired server and made the extension silently ignore every request.
-	return eda.sys_WebSocket.register(WS_ID, SERVER_URL, onMessage, () => {});
+	return eda.sys_WebSocket.register(WS_ID, serverUrl(), onMessage, () => {});
 }
 
 // Every 3 s: keep the link alive. register() alone is a no-op once EasyEDA has the id, even when the server behind
@@ -1661,6 +1701,32 @@ export function resetPairing(): void {
 	catch {}
 	toast('Pairing code cleared. Connecting: enter the code Claude shows.', 'info');
 	connect();
+}
+
+// Claude > Choose Port: for a second Claude session (its bridge status names the port). Only the server's fixed list is accepted.
+export function choosePort(): void {
+	try {
+		eda.sys_Dialog.showInputDialog(
+			`Port of the Claude session to connect to: ${BRIDGE_PORTS.join(', ')}. 52741 is the first session; ask Claude "check the bridge status" to see its port.`,
+			`Now: ${serverUrl().split(':').pop()}`,
+			'Claude Bridge port',
+			'text',
+			'',
+			{ placeholder: '52741', maxlength: 5 },
+			(value: unknown) => {
+				const p = Number(String(value ?? '').trim());
+				if (!BRIDGE_PORTS.includes(p)) {
+					if (String(value ?? '').trim())
+						toast(`Not a Claude Bridge port. Use one of ${BRIDGE_PORTS.join(', ')}.`, 'error');
+					return;
+				}
+				void Promise.resolve(eda.sys_Storage.setExtensionUserConfig(PORT_KEY, p)).then(() => connect());
+			},
+		);
+	}
+	catch (err) {
+		toast(`Cannot show the port dialog (${describeError(err)}).`, 'error');
+	}
 }
 
 export function disconnect(): void {

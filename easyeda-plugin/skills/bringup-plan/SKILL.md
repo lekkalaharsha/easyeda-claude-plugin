@@ -13,6 +13,7 @@ Read-only. You are writing the plan an engineer follows at the bench on the firs
 2. `easyeda_schematic_components`, `easyeda_schematic_nets`, and `easyeda_design_check`. If it finds open pins or single-pin nets, list them first as "known issues before power-on".
 3. Use `easyeda_verify_parts` on every regulator, charger, MCU and power switch to get the part and its datasheet link. For values from memory, mark them "verify in datasheet".
 4. If a PCB exists, also run `easyeda_pcb_components` and `easyeda_drc_run`. The DRC result should be recorded in the plan header.
+5. `easyeda_test_points`: the rails, ground and key signals with no test point. Put them in the plan ("probe at C5 pad, no test point") and suggest adding them before the next revision.
 
 ## Build the plan
 

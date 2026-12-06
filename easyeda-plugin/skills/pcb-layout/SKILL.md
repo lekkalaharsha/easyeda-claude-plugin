@@ -42,6 +42,7 @@ EasyEDA 4.1+ gives DRC locations, design rules and copper rebuild through the AP
 4. Verdict `clean` -> go to 4. Verdict `needs-work` -> fix loop below.
 
 ### Fix loop (at most 3 rounds)
+First try `easyeda_pcb_fix_drc` (tries 2): it re-routes the nets found at each error point, undoes a round that does not lower the error count, and says when an error needs a part moved. Whatever it leaves goes through the manual loop below.
 Start each round with `easyeda_pcb_checkpoint` (label `fix-round-N`): the hook refuses PCB deletes and moves without a PCB checkpoint from the last 30 minutes, and it is the undo for that round.
 For each item in `unconnectedAt` / `violations`:
 - `easyeda_pcb_nearby` at its location to see the tracks, vias, pads and nets there. Decide the cause:

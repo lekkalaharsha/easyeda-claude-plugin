@@ -183,3 +183,22 @@ console.log('check settle and csv ok');
   globalThis.eda.pcb_PrimitivePad = keepPad;
   console.log('hole keepouts ok');
 }
+{
+  // B8: a project with two boards; a board is chosen by name and later calls stay on it; an unknown name is refused
+  const keep = globalThis.eda.dmt_Project.getCurrentProjectInfo;
+  globalThis.eda.dmt_Project.getCurrentProjectInfo = async () => ({ data: [
+    { itemType: 'Board', name: 'Main', schematic: { page: [{ uuid: 'sch-1', name: 'P1' }] }, pcb: { uuid: 'pcb-1' } },
+    { itemType: 'Board', name: 'Sensor', schematic: { page: [{ uuid: 'sch-9', name: 'S1' }] }, pcb: { uuid: 'pcb-9' } },
+  ] });
+  let r = await HANDLERS.switch_document({ kind: 'pcb' });
+  assert.equal(r.uuid, 'pcb-1', 'first board by default'); assert.deepEqual(r.boards, ['Main', 'Sensor']);
+  r = await HANDLERS.switch_document({ kind: 'pcb', board: 'Sensor' });
+  assert.equal(r.uuid, 'pcb-9'); assert.equal(r.board, 'Sensor');
+  assert.equal((await HANDLERS.switch_document({ kind: 'sch' })).uuid, 'sch-9', 'the choice is remembered');
+  await assert.rejects(HANDLERS.switch_document({ kind: 'pcb', board: 'Nope' }), /no board "Nope".*Main, Sensor/);
+  assert.equal((await HANDLERS.switch_document({ kind: 'pcb', board: 'Main' })).uuid, 'pcb-1');
+  globalThis.eda.dmt_Project.getCurrentProjectInfo = keep;
+  await assert.rejects(HANDLERS.switch_document({ kind: 'pcb' }), /chosen board is not in this project/, 'the chosen board vanished: said once');
+  assert.equal((await HANDLERS.switch_document({ kind: 'pcb' })).uuid, 'pcb-1', 'then back to the first board');
+  console.log('board choice ok');
+}

@@ -27,6 +27,7 @@ for (const t of ["easyeda_pcb_place", "easyeda_pcb_move_component", "easyeda_pcb
 }
 const preIn = (t, input, state) => decide({ hook_event_name: "PreToolUse", tool_name: P + t, tool_input: input }, state, now).hookSpecificOutput.permissionDecision;
 assert.equal(preIn("easyeda_pcb_route_checked", {}, {}), "ask", "route_checked takes its own checkpoint");
+assert.equal(preIn("easyeda_pcb_fix_drc", {}, {}), "ask", "fix_drc takes its own checkpoint, the user still approves");
 assert.equal(preIn("easyeda_pcb_route_checked", { checkpoint: false }, {}), "deny", "route_checked without checkpoint needs one");
 assert.equal(pre("easyeda_pcb_export_fab", { lastDrc: null }), "deny", "a DRC cleared by a later edit blocks export");
 assert.equal(preIn("easyeda_pcb_freeroute", {}, {}), "ask", "freeroute takes its own checkpoint and still asks");

@@ -17,5 +17,6 @@ The dfm-review skill checks the design. This skill checks the **package that lea
    - **Pick-and-place (CPL)**: designators match the BOM. In JLCPCB's assembly preview, **check the rotation of every polarised part and IC** (rotation offsets between libraries are the most common assembly fault), and that bottom-side parts are marked bottom.
 4. **Order settings to confirm**: layers, thickness (1.6 mm default), copper weight (2 oz if the power-review skill asked for it), surface finish (ENIG for fine-pitch or gold-finger parts), assembly side, and quantity. Extended parts each add a setup fee: list how many.
 5. **Archive**: suggest a git tag or a copy of the project and exported files, labelled with the board version printed in the silkscreen.
+6. **BOM page**: `easyeda_bom_report` writes a filterable HTML BOM and a `.bom.json` snapshot next to the reports. For a revision, pass the previous snapshot as `compare_with` to list what was added, removed and changed per designator. It has no prices or stock: check those on the order page.
 
 Report a checklist with ✅ / ❌ / "user to confirm" per item. Never say the order "is correct": say which checks passed and which the user still has to do in the order page.

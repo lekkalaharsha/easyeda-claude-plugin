@@ -3797,7 +3797,7 @@ var require_schemes = __commonJS({
         serialize: wsSerialize
       }
     );
-    var wss2 = (
+    var wss = (
       /** @type {SchemeHandler} */
       {
         scheme: "wss",
@@ -3830,7 +3830,7 @@ var require_schemes = __commonJS({
         http,
         https,
         ws,
-        wss: wss2,
+        wss,
         urn,
         "urn:uuid": urnuuid
       }
@@ -11036,9 +11036,9 @@ var util;
     }
     return void 0;
   };
-  util2.isInteger = typeof Number.isInteger === "function" ? (val) => Number.isInteger(val) : (val) => typeof val === "number" && Number.isFinite(val) && Math.floor(val) === val;
+  util2.isInteger = typeof Number.isInteger === "function" ? (val2) => Number.isInteger(val2) : (val2) => typeof val2 === "number" && Number.isFinite(val2) && Math.floor(val2) === val2;
   function joinValues2(array2, separator = " | ") {
-    return array2.map((val) => typeof val === "string" ? `'${val}'` : val).join(separator);
+    return array2.map((val2) => typeof val2 === "string" ? `'${val2}'` : val2).join(separator);
   }
   util2.joinValues = joinValues2;
   util2.jsonStringifyReplacer = (_, value) => {
@@ -11661,20 +11661,20 @@ var ZodType = class {
     return handleResult(ctx, result);
   }
   refine(check2, message) {
-    const getIssueProperties = (val) => {
+    const getIssueProperties = (val2) => {
       if (typeof message === "string" || typeof message === "undefined") {
         return { message };
       } else if (typeof message === "function") {
-        return message(val);
+        return message(val2);
       } else {
         return message;
       }
     };
-    return this._refinement((val, ctx) => {
-      const result = check2(val);
+    return this._refinement((val2, ctx) => {
+      const result = check2(val2);
       const setError = () => ctx.addIssue({
         code: ZodIssueCode.custom,
-        ...getIssueProperties(val)
+        ...getIssueProperties(val2)
       });
       if (typeof Promise !== "undefined" && result instanceof Promise) {
         return result.then((data) => {
@@ -11695,9 +11695,9 @@ var ZodType = class {
     });
   }
   refinement(check2, refinementData) {
-    return this._refinement((val, ctx) => {
-      if (!check2(val)) {
-        ctx.addIssue(typeof refinementData === "function" ? refinementData(val, ctx) : refinementData);
+    return this._refinement((val2, ctx) => {
+      if (!check2(val2)) {
+        ctx.addIssue(typeof refinementData === "function" ? refinementData(val2, ctx) : refinementData);
         return false;
       } else {
         return true;
@@ -12447,11 +12447,11 @@ ZodString.create = (params) => {
     ...processCreateParams(params)
   });
 };
-function floatSafeRemainder(val, step) {
-  const valDecCount = (val.toString().split(".")[1] || "").length;
+function floatSafeRemainder(val2, step) {
+  const valDecCount = (val2.toString().split(".")[1] || "").length;
   const stepDecCount = (step.toString().split(".")[1] || "").length;
   const decCount = valDecCount > stepDecCount ? valDecCount : stepDecCount;
-  const valInt = Number.parseInt(val.toFixed(decCount).replace(".", ""));
+  const valInt = Number.parseInt(val2.toFixed(decCount).replace(".", ""));
   const stepInt = Number.parseInt(step.toFixed(decCount).replace(".", ""));
   return valInt % stepInt / 10 ** decCount;
 }
@@ -14338,22 +14338,22 @@ var ZodEnum = class _ZodEnum extends ZodType {
   }
   get enum() {
     const enumValues = {};
-    for (const val of this._def.values) {
-      enumValues[val] = val;
+    for (const val2 of this._def.values) {
+      enumValues[val2] = val2;
     }
     return enumValues;
   }
   get Values() {
     const enumValues = {};
-    for (const val of this._def.values) {
-      enumValues[val] = val;
+    for (const val2 of this._def.values) {
+      enumValues[val2] = val2;
     }
     return enumValues;
   }
   get Enum() {
     const enumValues = {};
-    for (const val of this._def.values) {
-      enumValues[val] = val;
+    for (const val2 of this._def.values) {
+      enumValues[val2] = val2;
     }
     return enumValues;
   }
@@ -15280,11 +15280,11 @@ __export(util_exports, {
   uint8ArrayToHex: () => uint8ArrayToHex,
   unwrapMessage: () => unwrapMessage
 });
-function assertEqual(val) {
-  return val;
+function assertEqual(val2) {
+  return val2;
 }
-function assertNotEqual(val) {
-  return val;
+function assertNotEqual(val2) {
+  return val2;
 }
 function toZod() {
   return (schema) => schema;
@@ -15302,7 +15302,7 @@ function getEnumValues(entries) {
   return values;
 }
 function joinValues(array2, separator = "|") {
-  return array2.map((val) => stringifyPrimitive(val)).join(separator);
+  return array2.map((val2) => stringifyPrimitive(val2)).join(separator);
 }
 function jsonStringifyReplacer(_, value) {
   if (typeof value === "bigint")
@@ -15334,8 +15334,8 @@ function cleanRegex(source) {
   const end = source.endsWith("$") ? source.length - 1 : source.length;
   return source.slice(start, end);
 }
-function floatSafeRemainder2(val, step) {
-  const ratio = val / step;
+function floatSafeRemainder2(val2, step) {
+  const ratio = val2 / step;
   const roundedRatio = Math.round(ratio);
   const tolerance = 4 * Number.EPSILON * Math.max(Math.abs(ratio), 1);
   if (Math.abs(ratio - roundedRatio) < tolerance)
@@ -16710,12 +16710,12 @@ var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   (_a3 = inst._zod).onattach ?? (_a3.onattach = []);
 });
 var _whenHasSize = (payload) => {
-  const val = payload.value;
-  return !nullish(val) && val.size !== void 0;
+  const val2 = payload.value;
+  return !nullish(val2) && val2.size !== void 0;
 };
 var _whenHasLength = (payload) => {
-  const val = payload.value;
-  return !nullish(val) && val.length !== void 0;
+  const val2 = payload.value;
+  return !nullish(val2) && val2.length !== void 0;
 };
 var numericOriginMap = {
   number: "number",
@@ -18525,8 +18525,8 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
         if (!Object.prototype.hasOwnProperty.call(propValues, k)) {
           assignProp(propValues, k, /* @__PURE__ */ new Set());
         }
-        for (const val of v) {
-          propValues[k].add(val);
+        for (const val2 of v) {
+          propValues[k].add(val2);
         }
       }
     }
@@ -30221,7 +30221,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
     check: "string_format",
     type: "string",
     format,
-    fn: typeof fnOrRegex === "function" ? fnOrRegex : (val) => fnOrRegex.test(val),
+    fn: typeof fnOrRegex === "function" ? fnOrRegex : (val2) => fnOrRegex.test(val2),
     ...params
   };
   if (fnOrRegex instanceof RegExp) {
@@ -30991,26 +30991,26 @@ var literalProcessor = (schema, ctx, json2, params) => {
     return;
   }
   const vals = [];
-  for (const val of def.values) {
-    if (val === void 0) {
+  for (const val2 of def.values) {
+    if (val2 === void 0) {
       if (handleUnrepresentable(schema, ctx, json2, params, "Literal `undefined` cannot be represented in JSON Schema"))
         return;
-    } else if (typeof val === "bigint") {
+    } else if (typeof val2 === "bigint") {
       if (handleUnrepresentable(schema, ctx, json2, params, "BigInt literals cannot be represented in JSON Schema"))
         return;
-      vals.push(Number(val));
+      vals.push(Number(val2));
     } else {
-      vals.push(val);
+      vals.push(val2);
     }
   }
   if (vals.length === 0) {
   } else if (vals.length === 1) {
-    const val = vals[0];
-    json2.type = val === null ? "null" : typeof val;
+    const val2 = vals[0];
+    json2.type = val2 === null ? "null" : typeof val2;
     if (ctx.target === "draft-04" || ctx.target === "openapi-3.0") {
-      json2.enum = [val];
+      json2.enum = [val2];
     } else {
-      json2.const = val;
+      json2.const = val2;
     }
   } else {
     if (vals.every((v) => typeof v === "number"))
@@ -31157,7 +31157,7 @@ var intersectionProcessor = (schema, ctx, json2, params) => {
     ...params,
     path: [...params.path, "allOf", 1]
   });
-  const isSimpleIntersection = (val) => "allOf" in val && Object.keys(val).length === 1;
+  const isSimpleIntersection = (val2) => "allOf" in val2 && Object.keys(val2).length === 1;
   const allOf = [
     ...isSimpleIntersection(a) ? a.allOf : [a],
     ...isSimpleIntersection(b) ? b.allOf : [b]
@@ -31355,9 +31355,9 @@ var nonoptionalProcessor = (schema, ctx, _json, params) => {
 var UNREPRESENTABLE_DEFAULT = /* @__PURE__ */ Symbol();
 function serializeDefaultValue(value, schema, ctx, json2, params) {
   let unrepresentable = false;
-  const serialized = JSON.stringify(value, (_, val) => {
-    if (typeof val !== "bigint")
-      return val;
+  const serialized = JSON.stringify(value, (_, val2) => {
+    if (typeof val2 !== "bigint")
+      return val2;
     unrepresentable = true;
     return null;
   });
@@ -35353,9 +35353,9 @@ var TextResourceContentsSchema = ResourceContentsSchema.extend({
    */
   text: string2()
 });
-var Base64Schema = string2().refine((val) => {
+var Base64Schema = string2().refine((val2) => {
   try {
-    atob(val);
+    atob(val2);
     return true;
   } catch {
     return false;
@@ -36158,7 +36158,7 @@ var ElicitResultSchema = ResultSchema.extend({
    * Per MCP spec, content is "typically omitted" for decline/cancel actions.
    * We normalize null to undefined for leniency while maintaining type compatibility.
    */
-  content: preprocess((val) => val === null ? void 0 : val, record(string2(), union([string2(), number2(), boolean2(), array(string2())])).optional())
+  content: preprocess((val2) => val2 === null ? void 0 : val2, record(string2(), union([string2(), number2(), boolean2(), array(string2())])).optional())
 });
 var ResourceTemplateReferenceSchema = object2({
   type: literal("ref/resource"),
@@ -40631,6 +40631,42 @@ var BLOCKS = {
       "C_OUT.2": "$GND"
     }
   },
+  // The three blocks below: parts and pin numbers read from the EasyEDA library symbols on 2026-12-06 (easyeda_verify_parts pins);
+  // not yet placed and checked on a board.
+  reverse_polarity_pfet: {
+    description: "Reverse-polarity protection with an AO3401A P-MOSFET on the supply line (about 50 mohm, 4 A part): drain to the input, source to the protected output, gate to GND through 10k. Inputs up to 12 V only (gate-source limit of the part).",
+    ports: ["$VIN", "$VOUT", "$GND"],
+    parts: [
+      { tag: "Q", lcsc: "C15127", dx: 0, dy: 0 },
+      { tag: "R_G", lcsc: "C25804", dx: -100, dy: -90 }
+    ],
+    nets: { "Q.3": "$VIN", "Q.2": "$VOUT", "Q.1": "GATE", "R_G.1": "GATE", "R_G.2": "$GND" }
+  },
+  qwiic_i2c: {
+    description: "QWIIC / STEMMA QT I2C connector (JST SH 4-pin, SM04B-SRSS-TB): 1 GND, 2 3.3 V, 3 SDA, 4 SCL, mounting tabs to GND. No pull-ups here: the bus needs them once, on the host.",
+    ports: ["$GND", "$3V3", "$SDA", "$SCL"],
+    parts: [{ tag: "J", lcsc: "C160404", dx: 0, dy: 0 }],
+    nets: { "J.1": "$GND", "J.2": "$3V3", "J.3": "$SDA", "J.4": "$SCL", "J.5": "$GND", "J.6": "$GND" }
+  },
+  usb_uart_ch340c: {
+    description: "CH340C USB to UART (no crystal) running from 3.3 V so TXD/RXD are 3.3 V levels: V3 tied to VCC as the datasheet asks for 3.3 V operation, 100 nF on VCC. TXD is the CH340 output (goes to the MCU RX).",
+    ports: ["$3V3", "$GND", "$USB_DP", "$USB_DM", "$TXD", "$RXD"],
+    parts: [
+      { tag: "U", lcsc: "C84681", dx: 0, dy: 0 },
+      { tag: "C_VCC", lcsc: "C14663", dx: 160, dy: 90 }
+    ],
+    nets: {
+      "U.16": "$3V3",
+      "U.4": "$3V3",
+      "U.1": "$GND",
+      "U.5": "$USB_DP",
+      "U.6": "$USB_DM",
+      "U.2": "$TXD",
+      "U.3": "$RXD",
+      "C_VCC.1": "$3V3",
+      "C_VCC.2": "$GND"
+    }
+  },
   esp32_wroom_min: {
     description: "ESP32-WROOM-32 minimum system: 10k+1uF EN reset with RESET button, 10k IO0 with BOOT button, 10 uF + 100 nF decoupling, 4-pin UART header (TXD0, RXD0, 3V3, GND). I2C on IO21/IO22.",
     ports: ["$3V3", "$GND", "$SDA", "$SCL", "$IO4", "$TXD", "$RXD"],
@@ -40994,6 +41030,17 @@ function judgeFeasibility(parts, board, opts = {}) {
     ...suggested ? { suggestedBoard_mm: suggested, suggestedFor: `density ${target}` } : {}
   };
 }
+function netsToReroute(drc, nearbyAt, keep = []) {
+  const points = (Array.isArray(drc) ? drc : []).filter((v) => Number.isFinite(v?.x_mm) && Number.isFinite(v?.y_mm)).slice(0, 10);
+  const nets2 = /* @__PURE__ */ new Set();
+  const skipped = /* @__PURE__ */ new Set();
+  points.forEach((pt, i) => {
+    const near = nearbyAt[i] ?? {};
+    const found = [...near.tracks ?? [], ...near.vias ?? [], .../connection/i.test(String(pt.type ?? "")) ? near.pads ?? [] : []].map((o) => o?.net).filter(Boolean);
+    for (const n of found) (keep.includes(n) ? skipped : nets2).add(n);
+  });
+  return { nets: [...nets2].sort(), points: points.length, skipped: [...skipped].sort() };
+}
 
 // src/engine.js
 var partOf = (pin) => String(pin).slice(0, String(pin).lastIndexOf("-"));
@@ -41056,6 +41103,19 @@ function ohms(v) {
 }
 var RES = ["R", "RN", "RP"];
 var REG_RE = /AMS1117|LD1117|NCP1117|LM1117|AP2112|LDO|XC6206|ME6211|RT9013|TLV7\d+|LP5907|MCP170\d|HT73\d+|MIC52\d+|TPS[567]\w+|MP[12]\d{3}|SY80\w+|LM2596|TP4056|BQ2[45]\w+|buck|boost|DC-?DC/i;
+var IN_PIN = /^(?:VIN\d*|IN|VI)$/i;
+var OUT_PIN = /^(?:VOUT\d*|OUT|VO)$/i;
+function regulatorPins(d, ref) {
+  const pins = [...d.byPart.get(ref) ?? /* @__PURE__ */ new Map()];
+  const ins = [...new Set(pins.filter(([pin]) => IN_PIN.test(d.pinName.get(`${ref}-${pin}`) ?? "")).map(([, n]) => n))];
+  const outs = [...new Set(pins.filter(([pin]) => OUT_PIN.test(d.pinName.get(`${ref}-${pin}`) ?? "")).map(([, n]) => n))];
+  return { vin: ins.find((n) => d.isRail(n)), vout: outs.find((n) => d.isRail(n) && !ins.includes(n)) };
+}
+var isRegulator = (d, p) => REG_RE.test(p.text) || ["U", "IC"].includes(p.kind) && (() => {
+  const r = regulatorPins(d, p.designator);
+  return !!(r.vin && r.vout);
+})();
+var LDO_DROPOUT = [[/AMS1117|LM1117|LD1117|NCP1117/i, 1.1], [/AP2112/i, 0.25], [/XC6206/i, 0.25], [/ME6211/i, 0.1], [/RT9013/i, 0.25], [/LP5907/i, 0.12], [/MCP170\d/i, 0.35]];
 var ESD_RE = /TVS|ESD|USBLC|PRTR|SRV05|PESD|TPD\d|IP4\d|NUP\d|RCLAMP|SMBJ/i;
 var F = (severity, rule, where, message, fix, evidence) => ({ severity, rule, where, message, fix, ...evidence ? { evidence } : {} });
 function reconcileParts(parts, nets2) {
@@ -41102,6 +41162,11 @@ function reviewDesign(netlist, parts) {
       findings.push(F("error", "decoupling", r.net, `Rail ${r.net} feeds ${icOn.join(", ")} but has no capacitor to ground.`, "Add 100 nF next to each IC power pin plus a bulk capacitor on the rail.", { ics: icOn }));
     else if (caps.length < icOn.length)
       findings.push(F("warning", "decoupling", r.net, `Rail ${r.net} feeds ${icOn.length} ICs (${icOn.join(", ")}) but only ${caps.length} capacitor(s) to ground (${caps.join(", ")}).`, "One 100 nF per IC power pin, placed at the pin; check multi-pin ICs have one per VDD pin.", { ics: icOn, caps }));
+    else {
+      const supplyPins = (d.byNet.get(r.net)?.pins ?? []).filter((p) => icOn.includes(partOf(p)) && SUPPLY_FILTER.test(d.pinName.get(p) ?? "") && !/^VIN$/i.test(d.pinName.get(p) ?? ""));
+      if (supplyPins.length > caps.length)
+        findings.push(F("info", "decoupling-per-pin", r.net, `Rail ${r.net} reaches ${supplyPins.length} IC supply pins (${supplyPins.slice(0, 8).join(", ")}) but has ${caps.length} capacitor(s) to ground.`, "Datasheets usually ask for one 100 nF per supply pin, at the pin; check the IC datasheet.", { supplyPins, caps }));
+    }
   }
   for (const n of d.nets) {
     if (!/(^|_)(SDA|SCL)\d*$/i.test(n.net) && !/^(SDA|SCL)_[A-Za-z0-9]+$/i.test(n.net) && !/I2C\d*_(SDA|SCL)/i.test(n.net)) continue;
@@ -41185,13 +41250,49 @@ function reviewDesign(netlist, parts) {
     }
   }
   for (const p of ics) {
-    if (!REG_RE.test(p.text)) continue;
+    if (!isRegulator(d, p)) continue;
     const partPins = d.byPart.get(p.designator) ?? /* @__PURE__ */ new Map();
     const touching = [.../* @__PURE__ */ new Set([...partPins.values()])].filter(d.isRail);
     for (const r of touching) {
       if (!d.partsOn(r, ["C"]).length)
         findings.push(F("error", "regulator-caps", r, `${p.designator} (${p.text.trim().split(" ")[0]}) touches ${r} but that rail has no capacitor.`, "Datasheet input and output capacitor values are required for stability."));
     }
+  }
+  for (const p of ics) {
+    const drop = LDO_DROPOUT.find(([re]) => re.test(p.text))?.[1];
+    if (drop === void 0) continue;
+    let { vin, vout } = regulatorPins(d, p.designator);
+    if (!vin || !vout) {
+      const rails = [...new Set((d.byPart.get(p.designator) ?? /* @__PURE__ */ new Map()).values())].filter(d.isRail).map((n) => ({ n, v: railVoltage(n) })).filter((x) => x.v !== void 0);
+      const lo = (v) => typeof v === "object" ? v.min : v;
+      rails.sort((a, b) => lo(b.v) - lo(a.v));
+      if (rails.length >= 2) {
+        vin = rails[0].n;
+        vout = rails[rails.length - 1].n;
+      }
+    }
+    const vi = vin ? railVoltage(vin) : void 0, vo = vout ? railVoltage(vout) : void 0;
+    if (vi === void 0 || typeof vo !== "number") continue;
+    const viMin = typeof vi === "object" ? vi.min : vi;
+    if (viMin - vo < drop)
+      findings.push(F("warning", "ldo-dropout", p.designator, `${p.designator} makes ${vout} (${vo} V) from ${vin} (${typeof vi === "object" ? `${vi.min}-${vi.max}` : vi} V): ${Math.round((viMin - vo) * 100) / 100} V of headroom, below its dropout of about ${drop} V${typeof vi === "object" ? " when the battery runs down" : ""}.`, typeof vi === "object" ? "Use a lower-dropout LDO, a buck-boost, or accept that the output sags as the cell discharges." : "Use a lower-dropout regulator or a higher input voltage; check the dropout at your load current in the datasheet.", { vin, vout, dropout_v: drop }));
+  }
+  const supplyOf = (ref) => {
+    const pins = [...d.byPart.get(ref) ?? /* @__PURE__ */ new Map()];
+    const named = pins.filter(([pin]) => SUPPLY_FILTER.test(d.pinName.get(`${ref}-${pin}`) ?? ""));
+    return [...new Set((named.length ? named : pins).map(([, n]) => n))].filter(d.isRail).map(railVoltage).filter((v) => typeof v === "number");
+  };
+  const NOT_5V = /ESP32|ESP8266|RP2040|RP2350|NRF5|CH32V|EFM32|SAMD/i;
+  for (const n of d.nets) {
+    if (d.isRail(n.net) || gndNets.has(n.net) || /(^|_)(SDA|SCL)\d*$|I2C/i.test(n.net)) continue;
+    const onNet = d.partsOn(n.net, ["U", "IC"]);
+    const fiveV = onNet.filter((u) => {
+      const v = supplyOf(u);
+      return v.length && v.every((x) => x >= 4.5);
+    });
+    const low = onNet.filter((u) => NOT_5V.test(d.text(u)) && supplyOf(u).every((x) => x < 4));
+    if (fiveV.length && low.length && !d.partsOn(n.net, RES).length)
+      findings.push(F("warning", "logic-level", n.net, `${n.net} joins ${fiveV.join(", ")} (5 V supply) and ${low.join(", ")} (not 5 V-tolerant) with no resistor or level shifter.`, "Check the 5 V part's output high level: add a level shifter or a divider, or run it from 3.3 V.", { fiveV, low }));
   }
   const protParts = [...d.info.values()].filter((p) => ESD_RE.test(p.text));
   for (const p of d.info.values()) {
@@ -41421,7 +41522,7 @@ function reviewDesign(netlist, parts) {
     ok: !findings.some((f) => f.severity === "error"),
     counts: { error: findings.filter((f) => f.severity === "error").length, warning: findings.filter((f) => f.severity === "warning").length, info: findings.filter((f) => f.severity === "info").length },
     findings,
-    checked: ["decoupling per rail", "I2C pull-ups, values and 5V/3.3V domain check", "USB-C CC resistors (PD-aware) and 5.1k value", "LED series resistors", "ESP32 (classic/S3/C3/C6/H2) and STM32 reset and boot nets", "regulator capacitors and SOT-23-5 EN check", "USB ESD (net-aware hint)", "crystal load capacitors and missing crystal caps", "transistor/MOSFET drive pull-down", "USB D+/D- on the right pins (by pin name)", "duplicate designators", "STM32-type VCAP, reset and SWD nets", "shorted two-pin parts", "supply pins on ground and ground pins on rails", "reset pin tied to a rail or ground", "floating enable and open-drain PGOOD pins", "feedback dividers", "LED, diode, polarised cap and MOSFET polarity", "inductive load flyback diodes", "shorted regulator outputs and unsupplied rails", "isolated ground domains", "switching converter inductor and bootstrap capacitor", "UART transmit-to-transmit", "missing footprint and part number (only when the part list carries them)"],
+    checked: ["decoupling per rail and per named supply pin", "regulators by name or by VIN/VOUT pins", "LDO dropout from rail names (known parts)", "5 V to 3.3 V logic levels on signal nets", "I2C pull-ups, values and 5V/3.3V domain check", "USB-C CC resistors (PD-aware) and 5.1k value", "LED series resistors", "ESP32 (classic/S3/C3/C6/H2) and STM32 reset and boot nets", "regulator capacitors and SOT-23-5 EN check", "USB ESD (net-aware hint)", "crystal load capacitors and missing crystal caps", "transistor/MOSFET drive pull-down", "USB D+/D- on the right pins (by pin name)", "duplicate designators", "STM32-type VCAP, reset and SWD nets", "shorted two-pin parts", "supply pins on ground and ground pins on rails", "reset pin tied to a rail or ground", "floating enable and open-drain PGOOD pins", "feedback dividers", "LED, diode, polarised cap and MOSFET polarity", "inductive load flyback diodes", "shorted regulator outputs and unsupplied rails", "isolated ground domains", "switching converter inductor and bootstrap capacitor", "UART transmit-to-transmit", "missing footprint and part number (only when the part list carries them)"],
     notChecked: ["values (resistor/capacitor sizes) other than crystal load capacitors, I2C pull-ups and CC resistors", "other pin functions", "pin-level decoupling placement (use easyeda_pcb_signal_check)", "general logic levels beyond 5V I2C on 3.3V MCUs", "LDO dropout and current budget (use the power-review skill)", "anything that depends on a datasheet"],
     note: "Heuristic rules on net and part NAMES. A clean result is not a design approval; findings are leads to verify."
   };
@@ -41429,7 +41530,7 @@ function reviewDesign(netlist, parts) {
 function bringupPlan(netlist, parts) {
   const d = indexDesign(netlist, parts);
   const gnd = d.nets.find((n) => isGround(n.net))?.net ?? "GND";
-  const sources = [...d.info.values()].filter((p) => ["U", "IC"].includes(p.kind) && REG_RE.test(p.text));
+  const sources = [...d.info.values()].filter((p) => ["U", "IC"].includes(p.kind) && isRegulator(d, p));
   const hasTestPoint = (net) => d.partsOn(net, ["TP"]).length > 0 || [...d.byNet.get(net)?.parts ?? []].some((x) => /TESTPOINT|TEST[-_ ]?POINT/i.test(d.text(x)));
   const rails = d.nets.filter((n) => d.isRail(n.net)).map((n) => {
     const v = railVoltage(n.net);
@@ -41582,6 +41683,23 @@ var CALCS = {
     need(p, "gap_mm");
     const one = CALCS.microstrip(p);
     return { zdiff_ohm: round(2 * one.z0_ohm * (1 - 0.48 * Math.exp(-0.96 * p.gap_mm / p.height_mm)), 1), z0_ohm: one.z0_ohm, basis: "IPC-2141 edge-coupled microstrip", valid: one.valid };
+  },
+  // A via barrel is a copper tube: IPC-2221 (external constant, as common via calculators use) on its ring cross-section, plus its
+  // resistance over the board thickness. A first estimate; several vias in parallel share the current.
+  via_current(p) {
+    const { drill_mm, plating_um = 25, rise_c = 10, board_mm = 1.6 } = need(p, "drill_mm");
+    const t = plating_um / 1e3, area_mm2 = Math.PI * (drill_mm + t) * t, area_mil2 = area_mm2 / 0.0254 ** 2;
+    const current = 0.048 * rise_c ** 0.44 * area_mil2 ** 0.725;
+    const r_mohm = 172e-10 * (board_mm / 1e3) / (area_mm2 / 1e6) * 1e3;
+    return { current_a: round(current, 2), resistance_mohm: round(r_mohm, 2), basis: "IPC-2221 on the barrel ring", rise_c, plating_um, board_mm, note: "per via; use several vias for high current" };
+  },
+  // Conduction loss of a MOSFET that is fully on. RDS(on) rises with temperature: about 1.5x at 100-125 C for most silicon parts.
+  mosfet_thermal(p) {
+    const { rds_on_mohm, current_a, theta_ja, ambient_c = 25, tj_max_c = 150, duty = 1, hot_factor = 1.5 } = need(p, "rds_on_mohm", "current_a", "theta_ja");
+    if (!(duty > 0 && duty <= 1)) throw new Error("duty is a fraction from 0 to 1");
+    const power = current_a ** 2 * (rds_on_mohm / 1e3) * hot_factor * duty;
+    const tj = ambient_c + power * theta_ja;
+    return { power_w: round(power), junction_c: round(tj, 1), ok: tj <= tj_max_c, tj_max_c, hot_factor, note: "conduction loss only (no switching loss); RDS(on) and theta_ja from the datasheet" };
   },
   led_resistor(p) {
     const { supply_v, vf, current_ma } = need(p, "supply_v", "vf", "current_ma");
@@ -41840,12 +41958,12 @@ function judgeDfm(facts, holes = { vias: [], pads: [] }) {
     const smallRound = roundHoles.filter((h) => h.plated ? h.w_mm + 1e-9 < L.pthHoleMm[0] : h.w_mm + 1e-9 < L.npthHoleMm[0]);
     const surchargePth = roundHoles.filter((h) => h.plated && h.w_mm + 1e-9 >= L.pthHoleMm[0] && h.w_mm + 1e-9 < L.standardPthHoleMm);
     const status2 = tooLarge.length ? "fail" : smallRound.length || surchargePth.length ? "warn" : "pass";
-    const val = tooLarge.length ? `exceeds 6.3 mm (${f2(tooLarge[0].w_mm)} mm)` : smallRound.length ? `${smallRound.length} below the standard minimum (smallest ${f2(Math.min(...smallRound.map((p) => p.w_mm)))} mm)` : surchargePth.length ? `${surchargePth.length} below 0.3 mm standard PTH (${f2(Math.min(...surchargePth.map((p) => p.w_mm)))} mm)` : `${roundHoles.length} hole(s)`;
+    const val2 = tooLarge.length ? `exceeds 6.3 mm (${f2(tooLarge[0].w_mm)} mm)` : smallRound.length ? `${smallRound.length} below the standard minimum (smallest ${f2(Math.min(...smallRound.map((p) => p.w_mm)))} mm)` : surchargePth.length ? `${surchargePth.length} below 0.3 mm standard PTH (${f2(Math.min(...surchargePth.map((p) => p.w_mm)))} mm)` : `${roundHoles.length} hole(s)`;
     out.push(row(
       "round-holes",
       "Round component holes",
       status2,
-      val,
+      val2,
       `plated >= ${L.pthHoleMm[0]} mm (standard ${L.standardPthHoleMm}), non-plated >= ${L.npthHoleMm[0]} mm`,
       status2 === "warn" ? { note: "confirm on the order page: smaller holes cost extra or are refused" } : {}
     ));
@@ -42317,11 +42435,11 @@ function planPlacement(input2) {
     if (Math.hypot(r.x - wantX, r.y - wantY) > 6) warnings.push(`${ref}: the wanted spot (${why}) was taken, placed ${Math.round(Math.hypot(r.x - wantX, r.y - wantY))} mm away`);
     put(ref, r, rotation);
   };
-  const GROUND2 = /^(A|D|P|S)?GND\w*$|^VSS\w*$|^0V$/i;
+  const GROUND3 = /^(A|D|P|S)?GND\w*$|^VSS\w*$|^0V$/i;
   const sharedPin = (part, hostRef, host) => {
     const pp = size.get(part)?.pins, hp = size.get(hostRef)?.pins;
     if (!Array.isArray(pp) || !Array.isArray(hp)) return void 0;
-    const nets2 = new Set(pp.map((q) => q.net).filter((n) => n && !GROUND2.test(n)));
+    const nets2 = new Set(pp.map((q) => q.net).filter((n) => n && !GROUND3.test(n)));
     const pin = hp.find((q) => nets2.has(q.net));
     if (!pin) return void 0;
     const hs = size.get(hostRef), a = ((host.rotation ?? 0) - (hs.rot0 ?? 0)) * Math.PI / 180;
@@ -42404,6 +42522,247 @@ function unconnectedFindings(unconnected) {
     if (rest.length) out.push({ severity: "info", rule: "unconnected-pins", where: ref, message: `${ref} has ${rest.length} pin(s) with no net: ${rest.slice(0, 8).map((u) => `${u.pin} ${u.name}`).join(", ")}${rest.length > 8 ? ", ..." : ""}.`, fix: "Check each against the datasheet: no-connect pins are fine, unused inputs are not.", evidence: { pins: rest.map((u) => `${ref}-${u.pin}`) } });
   }
   return out;
+}
+
+// src/boardtools.js
+var partOf2 = (p) => String(p).split(" ")[0].replace(/-[^-]+$/, "");
+var pinOf2 = (p) => String(p).split(" ")[0].split("-").pop();
+var pinNameOf = (p) => {
+  const parts = String(p).split(" ");
+  if (parts.length < 3) return "";
+  const label = parts.slice(1, -1).join(" ");
+  return label.slice(label.lastIndexOf("-") + 1);
+};
+var GROUND2 = /^(?:[ADP]?GND\w*|VSS\w*|GROUND|0V)$/i;
+var natural2 = (a, b) => String(a).localeCompare(String(b), "en", { numeric: true });
+var esc4 = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var MCU_RE = /ESP32|ESP8266|STM32|GD32|CH32|RP2040|RP2350|NRF5|ATMEGA|ATTINY|ATSAM|SAMD|PIC\d|EFM32|LPC\d|MSP430|CC26|W806|MCU/i;
+function sexpr(text2) {
+  const out = [], stack = [out];
+  const re = /\s*(?:(\()|(\))|"((?:[^"\\]|\\.)*)"|([^\s()"]+))/gy;
+  let m;
+  while (re.lastIndex < text2.length && (m = re.exec(text2))) {
+    if (m[1]) {
+      const l = [];
+      stack[stack.length - 1].push(l);
+      stack.push(l);
+    } else if (m[2]) {
+      if (stack.length < 2) throw new Error("unbalanced brackets");
+      stack.pop();
+    } else if (m[3] !== void 0) stack[stack.length - 1].push(m[3].replace(/\\(.)/g, "$1"));
+    else if (m[4] !== void 0) stack[stack.length - 1].push(m[4]);
+    else break;
+  }
+  if (stack.length !== 1) throw new Error("unbalanced brackets");
+  return out;
+}
+var kids = (l, key) => Array.isArray(l) ? l.filter((x) => Array.isArray(x) && x[0] === key) : [];
+var val = (l, key) => kids(l, key)[0]?.[1];
+function readKicadNet(text2) {
+  let root;
+  try {
+    root = sexpr(String(text2))[0];
+  } catch (e) {
+    throw new Error(`not a KiCad netlist (${e.message})`);
+  }
+  if (!Array.isArray(root) || root[0] !== "export") throw new Error("not a KiCad netlist: export it with KiCad (File > Export > Netlist, KiCad format) or kicad-cli sch export netlist");
+  const parts = [];
+  const names = /* @__PURE__ */ new Map();
+  for (const c of kids(kids(root, "components")[0], "comp")) {
+    const ref = val(c, "ref");
+    if (!ref) continue;
+    const fields = Object.fromEntries(kids(kids(c, "fields")[0], "field").map((f) => [val(f, "name"), f[f.length - 1]]));
+    const lcsc = Object.entries(fields).find(([k]) => /^(LCSC|LCSC Part|JLCPCB Part|Supplier Part)$/i.test(k))?.[1];
+    const value = val(c, "value") ?? "";
+    const mpn = Object.entries(fields).find(([k]) => /^(MPN|Manufacturer Part|Manufacturer_Part_Number)$/i.test(k))?.[1];
+    const lib = kids(c, "libsource")[0];
+    const name = mpn || value || val(lib, "part") || ref;
+    names.set(ref, name);
+    parts.push({ designator: ref, name, footprint: val(c, "footprint") ?? "", manufacturerId: mpn || void 0, supplierId: lcsc || void 0, otherProperty: { Value: value } });
+  }
+  const raw = [], unconnected = [];
+  for (const n of kids(kids(root, "nets")[0], "net")) {
+    const net = val(n, "name");
+    const nodes = kids(n, "node").map((x) => ({ ref: val(x, "ref"), pin: val(x, "pin"), fn: val(x, "pinfunction") ?? "" })).filter((x) => x.ref && x.pin);
+    if (/^unconnected-/i.test(net ?? "") && nodes.length === 1) {
+      unconnected.push({ ref: nodes[0].ref, pin: nodes[0].pin, name: nodes[0].fn });
+      continue;
+    }
+    if (net && nodes.length) raw.push({ net, nodes });
+  }
+  const short = (n) => n.replace(/^.*\//, "") || n;
+  const count = /* @__PURE__ */ new Map();
+  for (const r of raw) count.set(short(r.net), (count.get(short(r.net)) ?? 0) + 1);
+  const nets2 = raw.map((r) => ({ net: count.get(short(r.net)) === 1 ? short(r.net) : r.net, pins: r.nodes.map((x) => `${x.ref}-${x.pin} ${names.get(x.ref) ?? x.ref}-${x.fn || x.pin} Passive`) }));
+  return { netlist: { nets: nets2 }, parts, unconnected, components: parts.length };
+}
+function boardManifest(netlist, parts, { project, generated = (/* @__PURE__ */ new Date()).toISOString() } = {}) {
+  const bring = bringupPlan(netlist, parts);
+  const mcus = parts.filter((p) => /^(U|IC|MOD|M)\d/i.test(p.designator) && MCU_RE.test(`${p.name} ${p.manufacturerId ?? ""}`));
+  const pins = [];
+  for (const n of netlist.nets ?? []) for (const raw of n.pins ?? []) {
+    const ref = partOf2(raw);
+    if (!mcus.some((m) => m.designator === ref)) continue;
+    if (GROUND2.test(n.net) || isRail(n.net)) continue;
+    pins.push({ mcu: ref, pin: pinOf2(raw), function: pinNameOf(raw) || void 0, net: n.net });
+  }
+  pins.sort((a, b) => natural2(a.mcu, b.mcu) || natural2(a.pin, b.pin));
+  const netNames = (netlist.nets ?? []).map((n) => n.net);
+  const pick2 = (re) => netNames.filter((n) => re.test(n));
+  const buses = {
+    i2c: pick2(/(^|_)(SDA|SCL)\d*$|I2C\d*_(SDA|SCL)/i),
+    spi: pick2(/(^|_)(MOSI|MISO|SCK|SCLK|CS\d*|NSS|SDI|SDO)\d*$/i),
+    uart: pick2(/(^|_)(U?TXD?|U?RXD?)\d*$|UART\d*_(TX|RX)/i),
+    usb: pick2(/(^|_)(USB_)?D[PM+-]$|USB_D[PN]|^D[+-]$/i),
+    can: pick2(/CAN[_-]?(H|L|TX|RX)/i),
+    swd: pick2(/SWDIO|SWCLK|SWO/i)
+  };
+  return {
+    schema: "easyeda-board-manifest/1",
+    generated,
+    ...project ? { project } : {},
+    parts: parts.map((p) => ({ ref: p.designator, name: p.name, lcsc: p.supplierId || void 0, footprint: p.footprint || void 0 })).sort((a, b) => natural2(a.ref, b.ref)),
+    mcus: mcus.map((m) => ({ ref: m.designator, name: m.name })),
+    rails: bring.rails.map((r) => ({ net: r.rail, volts: r.nominal_v, fedBy: r.fedBy })),
+    programming: bring.programming,
+    buses: Object.fromEntries(Object.entries(buses).filter(([, v]) => v.length)),
+    mcuPins: pins,
+    note: "Read from net and pin names of the schematic; check pin functions against the MCU datasheet before writing firmware."
+  };
+}
+var KEY_SIGNALS = [
+  [/^(N?RST|NRESET|RESET|EN|CHIP_PU)$/i, "reset / enable"],
+  [/SWDIO|SWCLK/i, "debug (SWD)"],
+  [/(^|_)(U?TXD?|U?RXD?)\d*$|UART\d*_(TX|RX)/i, "UART"],
+  [/(^|_)(SDA|SCL)\d*$/i, "I2C"],
+  [/^BOOT\d?$|^IO0$|^GPIO0$/i, "boot mode"],
+  [/(^|_)(SW|LX)\d*$/i, "switch node (scope only, short ground lead)"],
+  [/(^|_)FB\d*$/i, "regulator feedback"]
+];
+function testPointPlan(netlist, parts) {
+  const ref = new Set(parts.filter((p) => /^TP\d/i.test(p.designator) || /TEST[-_ ]?POINT|TESTPOINT/i.test(p.name ?? "")).map((p) => p.designator));
+  const hasTp = (n) => (n.pins ?? []).some((p) => ref.has(partOf2(p)));
+  const out = [];
+  for (const n of netlist.nets ?? []) {
+    if (hasTp(n)) continue;
+    if (GROUND2.test(n.net)) {
+      out.push({ net: n.net, why: "ground reference for every probe", priority: 1 });
+      continue;
+    }
+    if (isRail(n.net)) {
+      const v = railVoltage(n.net);
+      out.push({ net: n.net, why: `power rail${typeof v === "number" ? ` (${v} V)` : ""}: measure it at first power-on`, priority: 1 });
+      continue;
+    }
+    const k = KEY_SIGNALS.find(([re]) => re.test(n.net));
+    if (k) out.push({ net: n.net, why: k[1], priority: 2 });
+  }
+  out.sort((a, b) => a.priority - b.priority || natural2(a.net, b.net));
+  return {
+    missing: out,
+    existing: [...ref].sort(natural2),
+    suggestion: "A 1.0-1.5 mm round SMD pad (or a test-point part) on each net, on one side of the board, at least 2.54 mm apart, away from tall parts. Ground: at least one near each rail."
+  };
+}
+function checkRequirements(spec, netlist, parts, board) {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new Error("the requirements file must be a JSON object (see the tool description for the keys)");
+  const known = ["rails", "interfaces", "parts", "board", "max_parts", "mcu", "title", "notes"];
+  const unknown2 = Object.keys(spec).filter((k) => !known.includes(k));
+  const results = [];
+  const add = (item, ok, detail) => results.push({ item, ok, detail });
+  const netNames = new Set((netlist.nets ?? []).map((n) => n.net));
+  const man = boardManifest(netlist, parts, { generated: "" });
+  for (const r of spec.rails ?? []) {
+    const name = String(r.net ?? r);
+    const found = netNames.has(name) ? name : [...netNames].find((n) => n.toUpperCase() === name.toUpperCase());
+    if (!found) {
+      add(`rail ${name}`, false, "no net of that name");
+      continue;
+    }
+    const v = railVoltage(found);
+    if (r.volts !== void 0 && typeof v === "number" && Math.abs(v - r.volts) > 0.05) add(`rail ${name}`, false, `net name says ${v} V, the spec says ${r.volts} V`);
+    else add(`rail ${name}`, true, r.volts !== void 0 && typeof v !== "number" ? `net ${found} found; its voltage cannot be read from the name` : `net ${found}`);
+  }
+  const iface = {
+    "USB-C": () => parts.some((p) => /USB[-_ ]?C|TYPE[-_ ]?C/i.test(`${p.name} ${p.footprint}`)),
+    USB: () => !!man.buses.usb,
+    SWD: () => !!man.buses.swd || man.programming.some((p) => p.kind === "SWD"),
+    UART: () => !!man.buses.uart,
+    I2C: () => !!man.buses.i2c,
+    SPI: () => !!man.buses.spi,
+    CAN: () => !!man.buses.can
+  };
+  for (const i of spec.interfaces ?? []) {
+    const k = Object.keys(iface).find((x) => x.toUpperCase() === String(i).toUpperCase());
+    if (!k) add(`interface ${i}`, null, `not checked: known interfaces are ${Object.keys(iface).join(", ")}`);
+    else add(`interface ${k}`, iface[k](), iface[k]() ? "found on the schematic (part or net names)" : "not found on the schematic");
+  }
+  if (spec.mcu) {
+    const m = man.mcus.find((x) => String(x.name).toUpperCase().includes(String(spec.mcu).toUpperCase()));
+    add(`MCU ${spec.mcu}`, !!m, m ? `${m.ref} ${m.name}` : `MCUs on the board: ${man.mcus.map((x) => x.name).join(", ") || "none found"}`);
+  }
+  for (const q of spec.parts ?? []) {
+    const hits = parts.filter((p) => q.lcsc && String(p.supplierId ?? "").toUpperCase() === String(q.lcsc).toUpperCase() || q.name && `${p.name} ${p.manufacturerId ?? ""}`.toUpperCase().includes(String(q.name).toUpperCase()));
+    const want = q.count ?? 1;
+    add(`part ${q.lcsc ?? q.name}${want > 1 ? ` x${want}` : ""}`, hits.length >= want, hits.length ? `${hits.length} on the board (${hits.slice(0, 6).map((h) => h.designator).join(", ")})` : "not on the board");
+  }
+  if (spec.max_parts !== void 0) add(`at most ${spec.max_parts} parts`, parts.length <= spec.max_parts, `${parts.length} parts`);
+  const b = spec.board ?? {};
+  if (b.max_w_mm !== void 0 || b.max_h_mm !== void 0) {
+    if (!board?.w_mm) add("board size", null, "not checked: no PCB outline was read");
+    else {
+      const [w, h] = [board.w_mm, board.h_mm].sort((x, y) => y - x), [mw, mh] = [b.max_w_mm ?? Infinity, b.max_h_mm ?? Infinity].sort((x, y) => y - x);
+      add("board size", w <= mw + 1e-6 && h <= mh + 1e-6, `${board.w_mm} x ${board.h_mm} mm (limit ${b.max_w_mm ?? "-"} x ${b.max_h_mm ?? "-"} mm, either way round)`);
+    }
+  }
+  if (b.layers !== void 0) add(`${b.layers} copper layers`, board?.layers === void 0 ? null : board.layers === b.layers, board?.layers === void 0 ? "not checked: no PCB was read" : `${board.layers} layers`);
+  return {
+    ok: results.every((r) => r.ok !== false),
+    passed: results.filter((r) => r.ok === true).length,
+    failed: results.filter((r) => r.ok === false).length,
+    notChecked: results.filter((r) => r.ok === null).length,
+    results,
+    ...unknown2.length ? { ignoredKeys: unknown2 } : {},
+    note: "Checked from net, part and pin names; a pass here does not replace reading the schematic."
+  };
+}
+function bomLines(parts) {
+  const map2 = /* @__PURE__ */ new Map();
+  for (const p of parts) {
+    if (!p.designator) continue;
+    const value = p.otherProperty?.Value ?? "";
+    const key = p.supplierId ? `L:${String(p.supplierId).toUpperCase()}` : `N:${p.name}|${p.footprint ?? ""}`;
+    const line = map2.get(key) ?? { lcsc: p.supplierId || "", name: p.name ?? "", value, footprint: p.footprint ?? "", refs: [] };
+    line.refs.push(p.designator);
+    map2.set(key, line);
+  }
+  return [...map2.values()].map((l) => ({ ...l, refs: l.refs.sort(natural2), qty: l.refs.length })).sort((a, b) => natural2(a.refs[0], b.refs[0]));
+}
+function bomCompare(before, after) {
+  const index = (lines) => {
+    const m = /* @__PURE__ */ new Map();
+    for (const l of lines ?? []) for (const r of l.refs ?? []) m.set(r, l);
+    return m;
+  };
+  const a = index(before?.lines), b = index(after?.lines);
+  const added = [...b.keys()].filter((r) => !a.has(r)).sort(natural2).map((r) => ({ ref: r, lcsc: b.get(r).lcsc, name: b.get(r).name }));
+  const removed = [...a.keys()].filter((r) => !b.has(r)).sort(natural2).map((r) => ({ ref: r, lcsc: a.get(r).lcsc, name: a.get(r).name }));
+  const changed = [...b.keys()].filter((r) => a.has(r) && (a.get(r).lcsc !== b.get(r).lcsc || a.get(r).name !== b.get(r).name || a.get(r).footprint !== b.get(r).footprint)).sort(natural2).map((r) => ({ ref: r, from: { lcsc: a.get(r).lcsc, name: a.get(r).name, footprint: a.get(r).footprint }, to: { lcsc: b.get(r).lcsc, name: b.get(r).name, footprint: b.get(r).footprint } }));
+  return { same: !added.length && !removed.length && !changed.length, added, removed, changed, before: before?.generated, after: after?.generated };
+}
+function bomHtml(lines, { title = "BOM", generated = "" } = {}) {
+  const rows = lines.map((l) => `<tr><td>${l.qty}</td><td>${esc4(l.refs.join(", "))}</td><td>${esc4(l.name)}</td><td>${esc4(l.value)}</td><td>${esc4(l.footprint)}</td><td>${l.lcsc ? `<a href="https://www.lcsc.com/product-detail/${encodeURIComponent(l.lcsc)}.html" rel="noreferrer">${esc4(l.lcsc)}</a>` : '<b class="miss">none</b>'}</td></tr>`).join("\n");
+  const missing = lines.filter((l) => !l.lcsc).reduce((s, l) => s + l.qty, 0);
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>${esc4(title)}</title><style>body{font:14px system-ui,sans-serif;margin:24px;color:#222}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}th{background:#f3f3f3;cursor:pointer}tr:nth-child(even){background:#fafafa}.miss{color:#b00}input{padding:6px;width:320px;margin:8px 0}</style></head><body>
+<h1>${esc4(title)}</h1><p>${lines.length} lines, ${lines.reduce((s, l) => s + l.qty, 0)} parts${missing ? `, <b class="miss">${missing} without an LCSC number</b>` : ""}. ${esc4(generated)}</p>
+<input id="f" placeholder="Filter: designator, value, part number" aria-label="Filter"><table id="t"><thead><tr><th>Qty</th><th>Designators</th><th>Part</th><th>Value</th><th>Footprint</th><th>LCSC</th></tr></thead><tbody>
+${rows}
+</tbody></table><script>
+const f=document.getElementById('f'),tb=document.querySelector('#t tbody');
+f.oninput=()=>{const q=f.value.toLowerCase();for(const r of tb.rows)r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'};
+document.querySelectorAll('th').forEach((h,i)=>{let up=true;h.onclick=()=>{const rs=[...tb.rows];rs.sort((a,b)=>a.cells[i].textContent.localeCompare(b.cells[i].textContent,'en',{numeric:true})*(up?1:-1));up=!up;rs.forEach(r=>tb.appendChild(r))}});
+</script></body></html>`;
 }
 
 // src/index.js
@@ -42756,7 +43115,10 @@ import { appendFileSync, existsSync as existsSync3, mkdirSync as mkdirSync2, rea
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { homedir as homedir3 } from "node:os";
 import { basename as basename2, join as join4 } from "node:path";
-var PORT = Number(process.env.EASYEDA_BRIDGE_PORT) || 52741;
+var BRIDGE_PORTS = [52741, 52742, 52743, 52744];
+var listed = String(process.env.EASYEDA_BRIDGE_PORTS ?? "").split(",").map(Number).filter((n) => n > 1024 && n < 65536);
+var PORTS = Number(process.env.EASYEDA_BRIDGE_PORT) ? [Number(process.env.EASYEDA_BRIDGE_PORT)] : listed.length ? listed : BRIDGE_PORTS;
+var PORT = PORTS[0];
 var TIMEOUT_MS = Number(process.env.EASYEDA_BRIDGE_TIMEOUT_MS) || 2e4;
 var LOG_FILE = process.env.EASYEDA_BRIDGE_LOG || join4(homedir3(), ".easyeda-bridge.log");
 var log = (...a) => {
@@ -42823,17 +43185,28 @@ var reject = (ws, reason) => {
   ws.close(4401, reason.slice(0, 120));
 };
 var isAllowedOrigin = (o) => !o || !/^https?:/i.test(o) || o === "https://client" || /^https:\/\/([\w-]+\.)*(easyeda\.com|lceda\.cn)$/i.test(o);
-var wss = new import_websocket_server.default({ host: "127.0.0.1", port: PORT });
-wss.on("listening", () => log(`waiting for EasyEDA on ws://127.0.0.1:${PORT}`));
-wss.on("error", (e) => {
-  listenError = e.code === "EADDRINUSE" ? `port ${PORT} is in use (another Claude session already runs the bridge?)` : e.message;
-  log(listenError);
-});
-wss.on("wsClientError", (err, socket, req) => {
-  log(`handshake rejected: ${err.message} (origin: ${req.headers.origin ?? "none"}, ua: ${req.headers["user-agent"] ?? "none"})`);
-  socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
-});
-wss.on("connection", (ws, req) => {
+function listen(i = 0) {
+  PORT = PORTS[i];
+  const wss = new import_websocket_server.default({ host: "127.0.0.1", port: PORT });
+  wss.on("listening", () => {
+    listenError = null;
+    log(`waiting for EasyEDA on ws://127.0.0.1:${PORT}`);
+  });
+  wss.on("error", (e) => {
+    if (e.code === "EADDRINUSE" && i + 1 < PORTS.length) {
+      log(`port ${PORT} is in use, trying ${PORTS[i + 1]}`);
+      return listen(i + 1);
+    }
+    listenError = e.code === "EADDRINUSE" ? `port${PORTS.length > 1 ? "s" : ""} ${PORTS.join(", ")} ${PORTS.length > 1 ? "are" : "is"} in use (other Claude sessions already run the bridge?)` : e.message;
+    log(listenError);
+  });
+  wss.on("wsClientError", (err, socket, req) => {
+    log(`handshake rejected: ${err.message} (origin: ${req.headers.origin ?? "none"}, ua: ${req.headers["user-agent"] ?? "none"})`);
+    socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+  });
+  wss.on("connection", onConnection);
+}
+function onConnection(ws, req) {
   const origin = req.headers.origin;
   if (!isAllowedOrigin(origin)) {
     log(`rejected connection from origin ${origin}`);
@@ -42889,7 +43262,8 @@ wss.on("connection", (ws, req) => {
     log("extension disconnected");
     failPending();
   });
-});
+}
+listen();
 var HEARTBEAT_MS = Number(process.env.EASYEDA_HEARTBEAT_MS) || 15e3;
 setInterval(() => {
   if (sock) try {
@@ -42986,7 +43360,7 @@ function bridgeCall(method, params, timeoutMs) {
     }
   });
 }
-var SERVER_VERSION = "0.47.0";
+var SERVER_VERSION = "0.48.0";
 var server = new McpServer({ name: "easyeda", version: SERVER_VERSION });
 var text = (s) => ({ content: [{ type: "text", text: s }] });
 var LONG_MS = Number(process.env.EASYEDA_BRIDGE_LONG_TIMEOUT_MS) || 6e5;
@@ -43214,6 +43588,24 @@ async function recordDrc(result) {
   const pcb = await docUuid("pcb").catch(() => void 0);
   saveState({ lastDrc: { at: (/* @__PURE__ */ new Date()).toISOString(), pcb, total: result.length, clearance: result.length - unconnected, unconnected } });
 }
+var partsCacheFile = () => join4(BACKUP_DIR, "parts-cache.json");
+function readPartsCache() {
+  try {
+    return JSON.parse(readFileSync4(partsCacheFile(), "utf8"));
+  } catch {
+    return {};
+  }
+}
+function savePartsCache(result) {
+  if (!result || typeof result !== "object") return;
+  const cache = readPartsCache(), at = (/* @__PURE__ */ new Date()).toISOString();
+  for (const [lcsc, facts] of Object.entries(result)) if (/^C\d+$/.test(lcsc) && facts?.found) cache[lcsc] = { ...cache[lcsc]?.pins && !facts.pins ? { pins: cache[lcsc].pins } : {}, ...facts, readAt: at };
+  try {
+    mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
+    writeFileSync(partsCacheFile(), JSON.stringify(cache), { mode: 384 });
+  } catch {
+  }
+}
 for (const [name, [method, description, inputSchema = {}, timeoutMs]] of Object.entries(TOOLS)) {
   const readOnly = READ_ONLY.has(name);
   server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && DESTRUCTIVE.has(name) } }, async (args) => {
@@ -43229,7 +43621,16 @@ for (const [name, [method, description, inputSchema = {}, timeoutMs]] of Object.
         if (!size) throw new Error("could not read the board outline size: give board_w_mm and board_h_mm");
         args = { ...args, board_w_mm: args?.board_w_mm ?? size[0], board_h_mm: args?.board_h_mm ?? size[1] };
       }
-      const result = method === "nets" ? await nets(args, timeoutMs) : await call(method, args, timeoutMs);
+      let result;
+      try {
+        result = method === "nets" ? await nets(args, timeoutMs) : await call(method, args, timeoutMs);
+      } catch (e) {
+        if (name !== "easyeda_verify_parts") throw e;
+        const cache = readPartsCache(), hits = Object.fromEntries((args.lcsc ?? []).filter((l) => cache[l.toUpperCase()]).map((l) => [l, { ...cache[l.toUpperCase()], cached: true }]));
+        if (!Object.keys(hits).length) throw e;
+        return text(JSON.stringify({ ...hits, note: `EasyEDA did not answer (${e.message.slice(0, 120)}): these are the facts read earlier (readAt), not checked now${(args.lcsc ?? []).length > Object.keys(hits).length ? "; parts not in the cache are missing" : ""}` }));
+      }
+      if (name === "easyeda_verify_parts") savePartsCache(result);
       if (method === "drc") {
         if (Array.isArray(result)) await recordDrc(result);
         else invalidateDrc();
@@ -43243,7 +43644,7 @@ for (const [name, [method, description, inputSchema = {}, timeoutMs]] of Object.
   });
 }
 server.registerTool("easyeda_calc", {
-  description: `Design calculations, no EasyEDA needed. type: ${CALC_TYPES.join(", ")}. params: track_width {current_a, rise_c?, copper_oz?, inner?}; ldo {vin, vout, current_a, theta_ja, ambient_c?, tj_max_c?}; crystal_caps {load_pf, stray_pf?}; feedback_divider {vref, r_top, r_bottom}; led_resistor {supply_v, vf, current_ma}; microstrip {width_mm, height_mm, er?, thickness_mm?}; diff_pair {same plus gap_mm}. Datasheet values must come from the datasheet.`,
+  description: `Design calculations, no EasyEDA needed. type: ${CALC_TYPES.join(", ")}. params: track_width {current_a, rise_c?, copper_oz?, inner?}; ldo {vin, vout, current_a, theta_ja, ambient_c?, tj_max_c?}; crystal_caps {load_pf, stray_pf?}; feedback_divider {vref, r_top, r_bottom}; led_resistor {supply_v, vf, current_ma}; microstrip {width_mm, height_mm, er?, thickness_mm?}; diff_pair {same plus gap_mm}. via_current {drill_mm, plating_um?, rise_c?, board_mm?}; mosfet_thermal {rds_on_mohm, current_a, theta_ja, ambient_c?, tj_max_c?, duty?, hot_factor?}. Datasheet values must come from the datasheet.`,
   inputSchema: { type: external_exports.enum(CALC_TYPES), params: external_exports.record(external_exports.string(), external_exports.union([external_exports.number(), external_exports.boolean()])) },
   annotations: { readOnlyHint: true }
 }, async ({ type, params }) => {
@@ -43297,16 +43698,16 @@ async function dfmFor({ outer_copper_oz, thickness_mm } = {}) {
   return judgeDfm({ ...readDsnFacts(dsn), outerCopperOz: outer_copper_oz, thicknessMm: thickness_mm }, holes);
 }
 server.registerTool("easyeda_review_file", {
-  description: "Review a design from an exported EasyEDA netlist file (.enet, export type JLCEDA) with no EasyEDA running. Same rules as easyeda_review plus unconnected power pins and unconnected pins (the file lists them). write_report also saves the one-file HTML report. A list of leads, never an approval.",
+  description: "Review a design from an exported EasyEDA netlist file (.enet, export type JLCEDA) or a KiCad netlist (.net, from kicad-cli sch export netlist) with no EasyEDA running. Same rules as easyeda_review plus unconnected power pins and unconnected pins (the file lists them). write_report also saves the one-file HTML report. A list of leads, never an approval.",
   inputSchema: { path: external_exports.string().min(5).max(500).describe("path of the .enet file"), write_report: external_exports.boolean().optional() },
   annotations: { readOnlyHint: false, destructiveHint: false }
 }, async ({ path, write_report = false }) => {
   try {
-    if (!/\.enet$/i.test(path)) throw new Error("give the path of an .enet netlist (EasyEDA: export netlist, type JLCEDA)");
+    if (!/\.(enet|net)$/i.test(path)) throw new Error("give the path of an .enet netlist (EasyEDA: export netlist, type JLCEDA) or a KiCad .net netlist (kicad-cli sch export netlist)");
     if (/^[\\/]{2}/.test(path)) throw new Error("network paths are not read: copy the .enet to a local folder and give that path");
     const st = statSync2(path);
     if (!st.isFile() || st.size > 3e7) throw new Error("the file is missing, not a file, or larger than 30 MB");
-    const data = readEnet(readFileSync4(path, "utf8"));
+    const data = /\.net$/i.test(path) ? readKicadNet(readFileSync4(path, "utf8")) : readEnet(readFileSync4(path, "utf8"));
     const review = reviewDesign(data.netlist, reconcileParts(data.parts, data.netlist.nets).parts);
     const extra = unconnectedFindings(data.unconnected);
     const findings = [...review.findings, ...extra];
@@ -43554,6 +43955,96 @@ server.registerTool("easyeda_bringup_plan", {
     return { ...text(e.message), isError: true };
   }
 });
+function readLocal(path, re, what, max = 5e6) {
+  if (!re.test(path)) throw new Error(`give the path of ${what}`);
+  if (/^[\\/]{2}/.test(path)) throw new Error("network paths are not read: copy the file to a local folder and give that path");
+  const st = statSync2(path);
+  if (!st.isFile() || st.size > max) throw new Error("the file is missing, not a file, or too large");
+  return readFileSync4(path, "utf8");
+}
+var nowStamp = () => (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
+server.registerTool("easyeda_board_manifest", {
+  description: "Write board-manifest.json for other tools (for example a firmware plugin): parts with LCSC numbers, MCUs, power rails, programming interfaces, buses found on net names (I2C, SPI, UART, USB, CAN, SWD) and every MCU signal pin with its net. Read from the open schematic; nothing in EasyEDA changes. The file goes to ~/easyeda-backups/manifests unless write is false.",
+  inputSchema: { write: external_exports.boolean().optional() },
+  annotations: { readOnlyHint: false, destructiveHint: false }
+}, async ({ write = true }) => {
+  try {
+    const { netlist, parts } = await netsAndParts();
+    let project;
+    try {
+      project = (await call("project_info", {}, CHECK_MS))?.friendlyName ?? void 0;
+    } catch {
+      project = void 0;
+    }
+    const manifest = boardManifest(netlist, parts, { project });
+    let file2;
+    if (write) {
+      const dir = join4(BACKUP_DIR, "manifests");
+      mkdirSync2(dir, { recursive: true, mode: 448 });
+      file2 = join4(dir, `${safeName(project ?? "board")}-board-manifest.json`);
+      writeFileSync(file2, JSON.stringify(manifest, null, 2), { mode: 384 });
+    }
+    return text(JSON.stringify({ ...file2 ? { file: file2 } : {}, parts: manifest.parts.length, mcus: manifest.mcus, rails: manifest.rails, buses: manifest.buses, mcuPins: manifest.mcuPins.length, note: manifest.note }));
+  } catch (e) {
+    return { ...text(e.message), isError: true };
+  }
+});
+server.registerTool("easyeda_test_points", {
+  description: "Read-only: which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Returns the list and a placement suggestion; it places nothing.",
+  annotations: { readOnlyHint: true }
+}, async () => {
+  try {
+    const { netlist, parts } = await netsAndParts();
+    return text(JSON.stringify(testPointPlan(netlist, parts)));
+  } catch (e) {
+    return { ...text(e.message), isError: true };
+  }
+});
+server.registerTool("easyeda_requirements_check", {
+  description: 'Check the open design against a requirements file (JSON): {"rails":[{"net":"3V3","volts":3.3}], "interfaces":["USB-C","SWD","UART","I2C","SPI","CAN","USB"], "mcu":"ESP32-C3", "parts":[{"lcsc":"C6186","count":1}], "max_parts":60, "board":{"max_w_mm":50,"max_h_mm":30,"layers":2}}. Every line is answered pass, fail or not checked (board size and layers need an open PCB). Checked from names, so a pass is a lead, not a sign-off.',
+  inputSchema: { path: external_exports.string().min(5).max(500).describe("path of the requirements .json file") },
+  annotations: { readOnlyHint: true }
+}, async ({ path }) => {
+  try {
+    let spec;
+    try {
+      spec = JSON.parse(readLocal(path, /\.json$/i, "a requirements .json file"));
+    } catch (e) {
+      throw new Error(/JSON/.test(e.message) ? `the requirements file is not valid JSON: ${e.message}` : e.message);
+    }
+    const { netlist, parts } = await netsAndParts();
+    let board;
+    if (spec?.board) try {
+      const f = readDsnFacts((await call("pcb_export_dsn", {}, LONG_MS))?.dsn ?? "");
+      if (f.sizeMm) board = { w_mm: f.sizeMm[0], h_mm: f.sizeMm[1], layers: f.layers };
+    } catch {
+      board = void 0;
+    }
+    return text(JSON.stringify(checkRequirements(spec, netlist, parts, board)));
+  } catch (e) {
+    return { ...text(e.message), isError: true };
+  }
+});
+server.registerTool("easyeda_bom_report", {
+  description: "BOM of the open schematic as an interactive HTML page (filter box, sortable columns, LCSC links, parts without an LCSC number marked) plus a snapshot file for later comparison. compare_with = an earlier snapshot (.bom.json) gives what was added, removed and changed per designator. Files go to ~/easyeda-backups/reports. Prices and stock are not included (no live supplier data).",
+  inputSchema: { compare_with: external_exports.string().min(5).max(500).optional().describe("path of an earlier .bom.json snapshot") },
+  annotations: { readOnlyHint: false, destructiveHint: false }
+}, async ({ compare_with }) => {
+  try {
+    const earlier = compare_with ? JSON.parse(readLocal(compare_with, /\.bom\.json$/i, "a .bom.json snapshot written by this tool")) : void 0;
+    const { parts } = await netsAndParts();
+    const lines = bomLines(parts);
+    const generated = (/* @__PURE__ */ new Date()).toISOString();
+    const dir = join4(BACKUP_DIR, "reports");
+    mkdirSync2(dir, { recursive: true, mode: 448 });
+    const base = join4(dir, `bom-${nowStamp()}`);
+    writeFileSync(`${base}.html`, bomHtml(lines, { title: "Bill of materials", generated }), { mode: 384 });
+    writeFileSync(`${base}.bom.json`, JSON.stringify({ generated, lines }), { mode: 384 });
+    return text(JSON.stringify({ html: `${base}.html`, snapshot: `${base}.bom.json`, lines: lines.length, parts: parts.length, withoutLcsc: lines.filter((l) => !l.lcsc).flatMap((l) => l.refs), ...earlier ? { compare: bomCompare(earlier, { generated, lines }) } : {} }));
+  } catch (e) {
+    return { ...text(e.message), isError: true };
+  }
+});
 server.registerTool("easyeda_find_part", {
   description: "Find the best library part for a manufacturer part number (or an LCSC number): tries the exact number, shorter family prefixes and the package, de-duplicates and ranks by exact match, same family, package and JLC basic class. Returns verdict found / only-alternatives / not-found and up to `limit` compact candidates (lcsc, mpn, footprint, class, datasheet, uuid, libraryUuid, match). Use this instead of easyeda_schematic_search_device for named parts; then easyeda_verify_parts on the pick. Never use an alternative without telling the user. Read-only.",
   inputSchema: {
@@ -43741,6 +44232,59 @@ server.registerTool("easyeda_pcb_route_checked", {
     return { ...text(e.message), isError: true };
   }
 });
+server.registerTool("easyeda_pcb_fix_drc", {
+  description: "Try to clear DRC errors automatically: saves a PCB checkpoint, reads the copper at each error point, deletes the tracks of those nets and routes them again with EasyEDA's router, then runs DRC. At most `tries` rounds (default 2, max 3); a round that does not lower the error count is undone (the board goes back to the checkpoint) and the loop stops. It does not move parts: errors that need a part moved are reported back. keep: nets never to delete (default GND-like nets are allowed).",
+  inputSchema: { tries: external_exports.number().int().min(1).max(3).optional(), keep: external_exports.array(external_exports.string()).max(50).optional() },
+  annotations: { destructiveHint: true }
+}, async ({ tries = 2, keep = [] }) => {
+  try {
+    const { source, document } = await call("pcb_document_source", {}, CHECK_MS);
+    mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
+    const saved = `${safeName(document?.uuid ?? "pcb")}-before-fixdrc-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.epcb`;
+    writeFileSync(join4(BACKUP_DIR, saved), source, { mode: 384 });
+    prune(`${safeName(document?.uuid ?? "pcb")}-`, ".epcb");
+    saveState({ lastPcbCheckpoint: { at: (/* @__PURE__ */ new Date()).toISOString(), file: saved, doc: document?.uuid } });
+    let drc = await call("drc", {}, LONG_MS);
+    if (!Array.isArray(drc)) throw new Error("DRC gave no list, nothing was changed");
+    const before = drc.length;
+    const rounds = [];
+    let good = source, stop;
+    for (let round3 = 1; round3 <= tries && drc.length; round3++) {
+      const pts = drc.filter((v) => Number.isFinite(v?.x_mm) && Number.isFinite(v?.y_mm)).slice(0, 10);
+      const near = [];
+      for (const v of pts) near.push(await call("pcb_nearby", { x_mm: v.x_mm, y_mm: v.y_mm, radius_mm: 0.5 }, LONG_MS).catch(() => ({})));
+      const pick2 = netsToReroute(pts, near, keep);
+      if (!pick2.nets.length) {
+        stop = "no track or via of a net sits at the error points: the errors need a part moved or a rule changed";
+        break;
+      }
+      const now = await call("pcb_document_info", {}, CHECK_MS);
+      if (document?.uuid && now?.uuid !== document.uuid) throw new Error("a different PCB is open now; stopped");
+      invalidateDrc();
+      await call("pcb_delete_tracks", { nets: pick2.nets }, LONG_MS);
+      const route = await call("pcb_auto_route", { nets: pick2.nets }, LONG_MS);
+      await call("pcb_rebuild_pours", {}, LONG_MS);
+      const after = await call("drc", {}, LONG_MS);
+      const n = Array.isArray(after) ? after.length : Infinity;
+      rounds.push({ round: round3, nets: pick2.nets, skipped: pick2.skipped, failedNets: route?.failedNets ?? [], errorsBefore: drc.length, errorsAfter: Array.isArray(after) ? after.length : "unknown" });
+      if (n >= drc.length) {
+        await call("pcb_set_document_source", { source: good, expectUuid: document?.uuid }, CHECK_MS);
+        await call("pcb_rebuild_pours", {}, LONG_MS).catch(() => void 0);
+        rounds[rounds.length - 1].undone = true;
+        drc = await call("drc", {}, LONG_MS);
+        stop = "the last round did not lower the error count, so it was undone";
+        break;
+      }
+      drc = after;
+      good = (await call("pcb_document_source", {}, CHECK_MS)).source;
+    }
+    if (Array.isArray(drc)) await recordDrc(drc);
+    const verdict = judgeRoute({}, drc);
+    return text(JSON.stringify({ errorsBefore: before, errorsAfter: Array.isArray(drc) ? drc.length : "unknown", rounds, ...stop ? { stopped: stop } : {}, verdict: verdict.verdict, violations: verdict.violations, unconnectedAt: verdict.unconnectedAt, checkpoint: saved, undo: `easyeda_pcb_restore_checkpoint file=${saved}` }));
+  } catch (e) {
+    return { ...text(e.message), isError: true };
+  }
+});
 server.registerTool("easyeda_pcb_freeroute_status", {
   description: "Is FreeRouting running, and for how long. Read-only; works while the routing call is still waiting.",
   annotations: { readOnlyHint: true }
@@ -43751,20 +44295,20 @@ server.registerTool("easyeda_pcb_freeroute_cancel", {
 }, async () => text(JSON.stringify({ cancelled: cancelRouter() })));
 server.registerTool("easyeda_open_document", {
   description: 'Bring the schematic (kind "schematic", optional page uuid) or the PCB (kind "pcb") to the front in EasyEDA and leave it there. Schematic edits fail while the PCB tab is in front. Needs extension 0.35.0. Changes only which tab is shown.',
-  inputSchema: { kind: external_exports.enum(["schematic", "pcb"]), page: external_exports.string().max(64).optional() },
+  inputSchema: { kind: external_exports.enum(["schematic", "pcb"]), page: external_exports.string().max(64).optional(), board: external_exports.string().min(1).max(80).optional().describe("board name in a project with several boards (easyeda_project_info lists them); every later call works on that board until another is chosen. Needs extension 0.47.0") },
   annotations: { readOnlyHint: false, destructiveHint: false }
-}, async ({ kind, page }) => {
+}, async ({ kind, page, board }) => {
   try {
-    return text(JSON.stringify(await call("switch_document", { kind: kind === "pcb" ? "pcb" : "sch", page }, LONG_MS)));
+    return text(JSON.stringify(await call("switch_document", { kind: kind === "pcb" ? "pcb" : "sch", page, board }, LONG_MS)));
   } catch (e) {
     return { ...text(/method not allowed/.test(e.message) ? "the Claude Bridge extension is older than this server: install the 0.35.0 .eext, then click Claude > Connect" : e.message), isError: true };
   }
 });
 server.registerTool("easyeda_pcb_freeroute", {
   description: "Route the PCB with FreeRouting, an external program the user installs (use for 4+ layers or dense boards, where EasyEDA's router stalls). Saves a PCB checkpoint, exports DSN, routes, imports the session, rebuilds pours and judges by DRC. Needs extension 0.33.0 and FREEROUTING_JAR. Can take many minutes.",
-  inputSchema: { export_only: external_exports.boolean().optional().describe("only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board"), holes: external_exports.array(external_exports.object({ x_mm: external_exports.number(), y_mm: external_exports.number(), hole_mm: external_exports.number().min(0.2).max(10) })).max(40).optional().describe('holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC "Slot Region" errors of a first route'), slot_retry: external_exports.boolean().optional().describe('default false. When the finished route leaves "Slot Region" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool'), auto_keepouts: external_exports.boolean().optional().describe("default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off"), optimize: external_exports.boolean().optional().describe("default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides"), threads: external_exports.number().int().min(1).max(64).optional(), edge_mm: external_exports.number().min(0.1).max(2).optional().describe("keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge"), planes: external_exports.record(external_exports.string(), external_exports.string()).optional().describe('inner copper areas as layer -> net, e.g. {"Inner1":"GND","Inner2":"3V3"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer'), passes: external_exports.number().int().min(1).max(500).optional().describe("router passes, default 60"), minutes: external_exports.number().int().min(1).max(60).optional().describe("time limit, default 20") },
+  inputSchema: { export_only: external_exports.boolean().optional().describe("only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board"), holes: external_exports.array(external_exports.object({ x_mm: external_exports.number(), y_mm: external_exports.number(), hole_mm: external_exports.number().min(0.2).max(10) })).max(40).optional().describe('holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC "Slot Region" errors of a first route'), slot_fence_mm: external_exports.number().min(0.3).max(2).optional().describe("size of each slot_retry fence, default 0.6 mm; a spot the DRC names again in the second retry gets a fence 1.5 times bigger (at most 2 mm)"), slot_retry: external_exports.boolean().optional().describe('default false. When the finished route leaves "Slot Region" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool'), auto_keepouts: external_exports.boolean().optional().describe("default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off"), optimize: external_exports.boolean().optional().describe("default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides"), threads: external_exports.number().int().min(1).max(64).optional(), edge_mm: external_exports.number().min(0.1).max(2).optional().describe("keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge"), planes: external_exports.record(external_exports.string(), external_exports.string()).optional().describe('inner copper areas as layer -> net, e.g. {"Inner1":"GND","Inner2":"3V3"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer'), passes: external_exports.number().int().min(1).max(500).optional().describe("router passes, default 60"), minutes: external_exports.number().int().min(1).max(60).optional().describe("time limit, default 20") },
   annotations: { destructiveHint: true }
-}, async ({ export_only = false, planes, edge_mm, holes, slot_retry = false, auto_keepouts = true, optimize, threads, passes = 60, minutes = 20 }) => {
+}, async ({ export_only = false, planes, edge_mm, holes, slot_retry = false, slot_fence_mm = 0.6, auto_keepouts = true, optimize, threads, passes = 60, minutes = 20 }) => {
   try {
     routerCommand(process.env, "in", "out", passes);
     const { source, document } = await call("pcb_document_source", {}, CHECK_MS);
@@ -43806,11 +44350,17 @@ server.registerTool("easyeda_pcb_freeroute", {
     let cleared = false;
     try {
       for (let round3 = 1; slot_retry && round3 <= 2 && verdict.verdict !== "clean"; round3++) {
-        const pts = slotViolationPoints(drc).filter((p) => !extra.some((e) => Math.hypot(e.x_mm - p.x_mm, e.y_mm - p.y_mm) < 0.3));
-        if (!pts.length || (holes?.length ?? 0) + auto.keep.length + extra.length + pts.length > 100) break;
+        const named = slotViolationPoints(drc);
+        let grown = 0;
+        for (const e of extra) if (named.some((p) => Math.hypot(e.x_mm - p.x_mm, e.y_mm - p.y_mm) < 0.3 + e.hole_mm / 2) && e.hole_mm < 2) {
+          e.hole_mm = Math.min(2, Math.round(e.hole_mm * 1.5 * 100) / 100);
+          grown++;
+        }
+        const pts = named.filter((p) => !extra.some((e) => Math.hypot(e.x_mm - p.x_mm, e.y_mm - p.y_mm) < 0.3 + e.hole_mm / 2));
+        if (!pts.length && !grown || (holes?.length ?? 0) + auto.keep.length + extra.length + pts.length > 100) break;
         const same = await call("pcb_document_info", {}, CHECK_MS);
         if (document?.uuid && same?.uuid !== document.uuid) throw new Error("a different PCB is open now, nothing cleared");
-        extra.push(...pts.map((p) => ({ ...p, hole_mm: 0.6 })));
+        extra.push(...pts.map((p) => ({ ...p, hole_mm: slot_fence_mm })));
         await call("pcb_clear_routing", {}, LONG_MS);
         cleared = true;
         const again = await call("pcb_export_dsn", {}, LONG_MS);
@@ -43834,7 +44384,7 @@ server.registerTool("easyeda_pcb_freeroute", {
       if (cleared) e.message += ` The routing was cleared for the retry and not replaced: restore it with easyeda_pcb_restore_checkpoint file=${base}.epcb`;
       throw e;
     }
-    if (extra.length) keepouts.slotRetry = { fencedPoints: extra.length, rounds };
+    if (extra.length) keepouts.slotRetry = { fencedPoints: extra.length, fenceMm: [...new Set(extra.map((e) => e.hole_mm))].sort((x, y) => x - y), rounds };
     return text(JSON.stringify({ ...verdict, routerSaid: void 0, keepouts, fill, checkpoint: `${base}.epcb`, ...verdict.verdict !== "clean" ? { undo: `easyeda_pcb_restore_checkpoint file=${base}.epcb` } : {} }));
   } catch (e) {
     return { ...text(e.message), isError: true };
@@ -43888,7 +44438,13 @@ server.registerTool("easyeda_pcb_set_net_width", {
     if (!snapshot?.config || !Array.isArray(snapshot?.netRules)) throw new Error("could not read the current design rules, so nothing was changed (update the Claude Bridge extension?)");
     mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
     const file2 = `rules-${safeName(args.profile ?? "Power")}-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.rules.json`;
-    writeFileSync(join4(BACKUP_DIR, file2), JSON.stringify(snapshot), { mode: 384 });
+    let pcb;
+    try {
+      pcb = await docUuid("pcb");
+    } catch {
+      pcb = void 0;
+    }
+    writeFileSync(join4(BACKUP_DIR, file2), JSON.stringify({ pcb, snapshot }), { mode: 384 });
     prune(`rules-${safeName(args.profile ?? "Power")}-`, ".rules.json");
     invalidateDrc();
     const { before, ...result } = await call("pcb_set_net_width", args, CHECK_MS);
@@ -43912,7 +44468,12 @@ server.registerTool("easyeda_pcb_restore_design_rules", {
   try {
     if (!file2) return text(JSON.stringify({ dir: BACKUP_DIR, backups: listBackups(".rules.json") }));
     if (!validBackupName(file2) || !file2.endsWith(".rules.json")) throw new Error("invalid backup name");
-    const saved = JSON.parse(readFileSync4(join4(BACKUP_DIR, file2), "utf8"));
+    const raw = JSON.parse(readFileSync4(join4(BACKUP_DIR, file2), "utf8"));
+    const saved = raw?.snapshot ?? raw;
+    if (raw?.pcb) {
+      const now = await docUuid("pcb");
+      if (now !== raw.pcb) throw new Error(`that backup belongs to another PCB (${raw.pcb}); the open PCB is ${now}, so nothing was changed`);
+    }
     invalidateDrc();
     return text(JSON.stringify(await call("pcb_restore_design_rules", { saved }, CHECK_MS)));
   } catch (e) {
@@ -43941,7 +44502,8 @@ server.registerTool("easyeda_bridge_status", { description: "Check whether EasyE
   }
   if (!sock) {
     const last = lastRejection ? ` Last connection attempt was rejected (${lastRejection.reason}, ${lastRejection.at}).` : "";
-    return text(`${OFFLINE} When EasyEDA asks for the pairing code, enter: ${PAIR_DISPLAY} (stored in ${PAIR_FILE}; delete that file and restart to get a new code).${last}`);
+    const port = PORT !== PORTS[0] || PORT !== 52741 ? ` This session listens on port ${PORT} (the first port was taken by another session): in EasyEDA choose Claude > Choose Port and pick ${PORT}.` : "";
+    return text(`${OFFLINE} When EasyEDA asks for the pairing code, enter: ${PAIR_DISPLAY} (stored in ${PAIR_FILE}; delete that file and restart to get a new code).${port}${last}`);
   }
   const ping = await call("ping", {}, 3e3).then((r) => r, (e) => ({ version: e.timedOut ? "not answering" : "older than 0.5.8" }));
   const v = ping?.version ?? "older than 0.5.8";
@@ -43949,10 +44511,11 @@ server.registerTool("easyeda_bridge_status", { description: "Check whether EasyE
   saveState({ versions: { extension: v, server: SERVER_VERSION, easyeda: ping?.eda } });
   if (typeof ping?.version === "string") extensionVersion = ping.version;
   if (olderThan(extensionVersion, MIN_EXTENSION)) return text(`connected, but the extension is too old: ${TOO_OLD()}`);
-  return text(`connected (extension ${v}, server ${SERVER_VERSION}${eda})`);
+  return text(`connected (extension ${v}, server ${SERVER_VERSION}${eda}, port ${PORT})`);
 });
 await server.connect(new StdioServerTransport());
 export {
+  BRIDGE_PORTS,
   call,
   olderThan,
   readOnce,

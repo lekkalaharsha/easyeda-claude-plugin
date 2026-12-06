@@ -80,6 +80,18 @@ export function ohms(v) {
 
 const RES = ['R', 'RN', 'RP'];
 const REG_RE = /AMS1117|LD1117|NCP1117|LM1117|AP2112|LDO|XC6206|ME6211|RT9013|TLV7\d+|LP5907|MCP170\d|HT73\d+|MIC52\d+|TPS[567]\w+|MP[12]\d{3}|SY80\w+|LM2596|TP4056|BQ2[45]\w+|buck|boost|DC-?DC/i;
+// F-22: a regulator is also known by its pins: named VIN/IN and VOUT/OUT pins on two different rails (an unnamed or new part)
+const IN_PIN = /^(?:VIN\d*|IN|VI)$/i, OUT_PIN = /^(?:VOUT\d*|OUT|VO)$/i;
+function regulatorPins(d, ref) {
+  const pins = [...(d.byPart.get(ref) ?? new Map())];
+  const ins = [...new Set(pins.filter(([pin]) => IN_PIN.test(d.pinName.get(`${ref}-${pin}`) ?? '')).map(([, n]) => n))];
+  const outs = [...new Set(pins.filter(([pin]) => OUT_PIN.test(d.pinName.get(`${ref}-${pin}`) ?? '')).map(([, n]) => n))];
+  return { vin: ins.find(n => d.isRail(n)), vout: outs.find(n => d.isRail(n) && !ins.includes(n)) };
+}
+const isRegulator = (d, p) => REG_RE.test(p.text) || (['U', 'IC'].includes(p.kind) && (() => { const r = regulatorPins(d, p.designator); return !!(r.vin && r.vout); })());
+// LDO dropout near rated current (typical values from the datasheets); unknown parts are not judged
+// Only parts whose dropout is well known; a lower figure misses a few cases rather than raising false warnings.
+const LDO_DROPOUT = [[/AMS1117|LM1117|LD1117|NCP1117/i, 1.1], [/AP2112/i, 0.25], [/XC6206/i, 0.25], [/ME6211/i, 0.1], [/RT9013/i, 0.25], [/LP5907/i, 0.12], [/MCP170\d/i, 0.35]];
 const ESD_RE = /TVS|ESD|USBLC|PRTR|SRV05|PESD|TPD\d|IP4\d|NUP\d|RCLAMP|SMBJ/i;
 
 const F = (severity, rule, where, message, fix, evidence) => ({ severity, rule, where, message, fix, ...(evidence ? { evidence } : {}) });
@@ -132,6 +144,12 @@ export function reviewDesign(netlist, parts) {
       findings.push(F('error', 'decoupling', r.net, `Rail ${r.net} feeds ${icOn.join(', ')} but has no capacitor to ground.`, 'Add 100 nF next to each IC power pin plus a bulk capacitor on the rail.', { ics: icOn }));
     else if (caps.length < icOn.length)
       findings.push(F('warning', 'decoupling', r.net, `Rail ${r.net} feeds ${icOn.length} ICs (${icOn.join(', ')}) but only ${caps.length} capacitor(s) to ground (${caps.join(', ')}).`, 'One 100 nF per IC power pin, placed at the pin; check multi-pin ICs have one per VDD pin.', { ics: icOn, caps }));
+    else {
+      // F-18: per supply pin, when the symbol names them (an MCU with four VDD pins on one rail needs four, not one)
+      const supplyPins = (d.byNet.get(r.net)?.pins ?? []).filter(p => icOn.includes(partOf(p)) && SUPPLY_FILTER.test(d.pinName.get(p) ?? '') && !/^VIN$/i.test(d.pinName.get(p) ?? ''));
+      if (supplyPins.length > caps.length)
+        findings.push(F('info', 'decoupling-per-pin', r.net, `Rail ${r.net} reaches ${supplyPins.length} IC supply pins (${supplyPins.slice(0, 8).join(', ')}) but has ${caps.length} capacitor(s) to ground.`, 'Datasheets usually ask for one 100 nF per supply pin, at the pin; check the IC datasheet.', { supplyPins, caps }));
+    }
   }
 
   // 2. I2C: pull-ups to a compatible rail on SDA/SCL, plus pull-up value and 5 V -> 3.3 V domain check.
@@ -226,13 +244,47 @@ export function reviewDesign(netlist, parts) {
 
   // 6. Regulators and chargers need their input and output caps (datasheet values still to be checked).
   for (const p of ics) {
-    if (!REG_RE.test(p.text)) continue;
+    if (!isRegulator(d, p)) continue;
     const partPins = d.byPart.get(p.designator) ?? new Map();
     const touching = [...new Set([...partPins.values()])].filter(d.isRail);
     for (const r of touching) {
       if (!d.partsOn(r, ['C']).length)
         findings.push(F('error', 'regulator-caps', r, `${p.designator} (${p.text.trim().split(' ')[0]}) touches ${r} but that rail has no capacitor.`, 'Datasheet input and output capacitor values are required for stability.'));
     }
+  }
+
+  // 6b. LDO dropout: the input rail must sit above the output by the dropout (rail voltages from the net names)
+  for (const p of ics) {
+    const drop = LDO_DROPOUT.find(([re]) => re.test(p.text))?.[1];
+    if (drop === undefined) continue;
+    let { vin, vout } = regulatorPins(d, p.designator);
+    if (!vin || !vout) { // no pin names: the highest and lowest rail it touches
+      const rails = [...new Set((d.byPart.get(p.designator) ?? new Map()).values())].filter(d.isRail).map(n => ({ n, v: railVoltage(n) })).filter(x => x.v !== undefined);
+      const lo = v => (typeof v === 'object' ? v.min : v);
+      rails.sort((a, b) => lo(b.v) - lo(a.v));
+      if (rails.length >= 2) { vin = rails[0].n; vout = rails[rails.length - 1].n; }
+    }
+    const vi = vin ? railVoltage(vin) : undefined, vo = vout ? railVoltage(vout) : undefined;
+    if (vi === undefined || typeof vo !== 'number') continue;
+    const viMin = typeof vi === 'object' ? vi.min : vi;
+    if (viMin - vo < drop)
+      findings.push(F('warning', 'ldo-dropout', p.designator, `${p.designator} makes ${vout} (${vo} V) from ${vin} (${typeof vi === 'object' ? `${vi.min}-${vi.max}` : vi} V): ${Math.round((viMin - vo) * 100) / 100} V of headroom, below its dropout of about ${drop} V${typeof vi === 'object' ? ' when the battery runs down' : ''}.`, typeof vi === 'object' ? 'Use a lower-dropout LDO, a buck-boost, or accept that the output sags as the cell discharges.' : 'Use a lower-dropout regulator or a higher input voltage; check the dropout at your load current in the datasheet.', { vin, vout, dropout_v: drop }));
+  }
+
+  // 6c. Logic levels: a signal net joining an IC powered only from 5 V and an IC that is not 5 V-tolerant (I2C is rule 2)
+  const supplyOf = ref => {
+    const pins = [...(d.byPart.get(ref) ?? new Map())];
+    const named = pins.filter(([pin]) => SUPPLY_FILTER.test(d.pinName.get(`${ref}-${pin}`) ?? ''));
+    return [...new Set((named.length ? named : pins).map(([, n]) => n))].filter(d.isRail).map(railVoltage).filter(v => typeof v === 'number');
+  };
+  const NOT_5V = /ESP32|ESP8266|RP2040|RP2350|NRF5|CH32V|EFM32|SAMD/i;
+  for (const n of d.nets) {
+    if (d.isRail(n.net) || gndNets.has(n.net) || /(^|_)(SDA|SCL)\d*$|I2C/i.test(n.net)) continue;
+    const onNet = d.partsOn(n.net, ['U', 'IC']);
+    const fiveV = onNet.filter(u => { const v = supplyOf(u); return v.length && v.every(x => x >= 4.5); });
+    const low = onNet.filter(u => NOT_5V.test(d.text(u)) && supplyOf(u).every(x => x < 4));
+    if (fiveV.length && low.length && !d.partsOn(n.net, RES).length)
+      findings.push(F('warning', 'logic-level', n.net, `${n.net} joins ${fiveV.join(', ')} (5 V supply) and ${low.join(', ')} (not 5 V-tolerant) with no resistor or level shifter.`, 'Check the 5 V part\'s output high level: add a level shifter or a divider, or run it from 3.3 V.', { fiveV, low }));
   }
 
   // 7. Connectors: USB external pins with no protection part on USB nets (or unwired in synthetic netlists).
@@ -474,7 +526,7 @@ export function reviewDesign(netlist, parts) {
     ok: !findings.some(f => f.severity === 'error'),
     counts: { error: findings.filter(f => f.severity === 'error').length, warning: findings.filter(f => f.severity === 'warning').length, info: findings.filter(f => f.severity === 'info').length },
     findings,
-    checked: ['decoupling per rail', 'I2C pull-ups, values and 5V/3.3V domain check', 'USB-C CC resistors (PD-aware) and 5.1k value', 'LED series resistors', 'ESP32 (classic/S3/C3/C6/H2) and STM32 reset and boot nets', 'regulator capacitors and SOT-23-5 EN check', 'USB ESD (net-aware hint)', 'crystal load capacitors and missing crystal caps', 'transistor/MOSFET drive pull-down', 'USB D+/D- on the right pins (by pin name)', 'duplicate designators', 'STM32-type VCAP, reset and SWD nets', 'shorted two-pin parts', 'supply pins on ground and ground pins on rails', 'reset pin tied to a rail or ground', 'floating enable and open-drain PGOOD pins', 'feedback dividers', 'LED, diode, polarised cap and MOSFET polarity', 'inductive load flyback diodes', 'shorted regulator outputs and unsupplied rails', 'isolated ground domains', 'switching converter inductor and bootstrap capacitor', 'UART transmit-to-transmit', 'missing footprint and part number (only when the part list carries them)'],
+    checked: ['decoupling per rail and per named supply pin', 'regulators by name or by VIN/VOUT pins', 'LDO dropout from rail names (known parts)', '5 V to 3.3 V logic levels on signal nets', 'I2C pull-ups, values and 5V/3.3V domain check', 'USB-C CC resistors (PD-aware) and 5.1k value', 'LED series resistors', 'ESP32 (classic/S3/C3/C6/H2) and STM32 reset and boot nets', 'regulator capacitors and SOT-23-5 EN check', 'USB ESD (net-aware hint)', 'crystal load capacitors and missing crystal caps', 'transistor/MOSFET drive pull-down', 'USB D+/D- on the right pins (by pin name)', 'duplicate designators', 'STM32-type VCAP, reset and SWD nets', 'shorted two-pin parts', 'supply pins on ground and ground pins on rails', 'reset pin tied to a rail or ground', 'floating enable and open-drain PGOOD pins', 'feedback dividers', 'LED, diode, polarised cap and MOSFET polarity', 'inductive load flyback diodes', 'shorted regulator outputs and unsupplied rails', 'isolated ground domains', 'switching converter inductor and bootstrap capacitor', 'UART transmit-to-transmit', 'missing footprint and part number (only when the part list carries them)'],
     notChecked: ['values (resistor/capacitor sizes) other than crystal load capacitors, I2C pull-ups and CC resistors', 'other pin functions', 'pin-level decoupling placement (use easyeda_pcb_signal_check)', 'general logic levels beyond 5V I2C on 3.3V MCUs', 'LDO dropout and current budget (use the power-review skill)', 'anything that depends on a datasheet'],
     note: 'Heuristic rules on net and part NAMES. A clean result is not a design approval; findings are leads to verify.',
   };
@@ -484,7 +536,7 @@ export function reviewDesign(netlist, parts) {
 export function bringupPlan(netlist, parts) {
   const d = indexDesign(netlist, parts);
   const gnd = d.nets.find(n => isGround(n.net))?.net ?? 'GND';
-  const sources = [...d.info.values()].filter(p => ['U', 'IC'].includes(p.kind) && REG_RE.test(p.text));
+  const sources = [...d.info.values()].filter(p => ['U', 'IC'].includes(p.kind) && isRegulator(d, p));
   const hasTestPoint = net => d.partsOn(net, ['TP']).length > 0 || [...d.byNet.get(net)?.parts ?? []].some(x => /TESTPOINT|TEST[-_ ]?POINT/i.test(d.text(x)));
 
   const rails = d.nets.filter(n => d.isRail(n.net)).map(n => {

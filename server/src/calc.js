@@ -34,6 +34,23 @@ const CALCS = {
     const one = CALCS.microstrip(p);
     return { zdiff_ohm: round(2 * one.z0_ohm * (1 - 0.48 * Math.exp((-0.96 * p.gap_mm) / p.height_mm)), 1), z0_ohm: one.z0_ohm, basis: 'IPC-2141 edge-coupled microstrip', valid: one.valid };
   },
+  // A via barrel is a copper tube: IPC-2221 (external constant, as common via calculators use) on its ring cross-section, plus its
+  // resistance over the board thickness. A first estimate; several vias in parallel share the current.
+  via_current(p) {
+    const { drill_mm, plating_um = 25, rise_c = 10, board_mm = 1.6 } = need(p, 'drill_mm');
+    const t = plating_um / 1000, area_mm2 = Math.PI * (drill_mm + t) * t, area_mil2 = area_mm2 / 0.0254 ** 2;
+    const current = 0.048 * rise_c ** 0.44 * area_mil2 ** 0.725;
+    const r_mohm = ((1.72e-8 * (board_mm / 1000)) / (area_mm2 / 1e6)) * 1000;
+    return { current_a: round(current, 2), resistance_mohm: round(r_mohm, 2), basis: 'IPC-2221 on the barrel ring', rise_c, plating_um, board_mm, note: 'per via; use several vias for high current' };
+  },
+  // Conduction loss of a MOSFET that is fully on. RDS(on) rises with temperature: about 1.5x at 100-125 C for most silicon parts.
+  mosfet_thermal(p) {
+    const { rds_on_mohm, current_a, theta_ja, ambient_c = 25, tj_max_c = 150, duty = 1, hot_factor = 1.5 } = need(p, 'rds_on_mohm', 'current_a', 'theta_ja');
+    if (!(duty > 0 && duty <= 1)) throw new Error('duty is a fraction from 0 to 1');
+    const power = current_a ** 2 * (rds_on_mohm / 1000) * hot_factor * duty;
+    const tj = ambient_c + power * theta_ja;
+    return { power_w: round(power), junction_c: round(tj, 1), ok: tj <= tj_max_c, tj_max_c, hot_factor, note: 'conduction loss only (no switching loss); RDS(on) and theta_ja from the datasheet' };
+  },
   led_resistor(p) {
     const { supply_v, vf, current_ma } = need(p, 'supply_v', 'vf', 'current_ma');
     if (supply_v <= vf) throw new Error('supply_v must be above the LED forward voltage');

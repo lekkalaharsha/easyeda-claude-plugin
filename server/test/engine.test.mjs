@@ -79,6 +79,32 @@ assert.ok(swo.knownIssues.some(i => /only SWO/.test(i)), 'SWO only is flagged');
   assert.equal(b.programming.length, 0, 'no MCU: no programming steps');
   assert.ok(!b.knownIssues.some(i => /programming interface/.test(i)), 'no MCU: no missing-programming warning');
 }
+// New rules (C7): per-pin decoupling, regulator by pins, LDO dropout, logic levels
+{
+  const R = (nets, ps) => reviewDesign({ nets }, ps).findings;
+  const has = (f, rule) => f.filter(x => x.rule === rule);
+  // an MCU with four VDD pins on 3V3 and one cap: per-pin note (not a warning: one IC, one cap passes the rail rule)
+  let f = R([{ net: '3V3', pins: ['U1-1 MCU-VDD Passive', 'U1-11 MCU-VDD Passive', 'U1-28 MCU-VDD Passive', 'U1-50 MCU-VDD Passive', 'C1-1 C-1 Passive'] }, { net: 'GND', pins: ['U1-2 MCU-VSS Passive', 'C1-2 C-2 Passive'] }],
+    [{ designator: 'U1', name: 'STM32F103C8T6' }, { designator: 'C1', name: '100nF' }]);
+  assert.equal(has(f, 'decoupling-per-pin').length, 1, 'four VDD pins, one cap');
+  assert.equal(has(f, 'decoupling-per-pin')[0].severity, 'info');
+  // an unknown regulator found by its VIN/VOUT pins: its rails need caps
+  f = R([{ net: '5V', pins: ['U2-1 XYZ-VIN Passive', 'J1-1 CONN-1 Passive'] }, { net: '3V3', pins: ['U2-5 XYZ-VOUT Passive', 'U3-1 SENS-VDD Passive'] }, { net: 'GND', pins: ['U2-2 XYZ-GND Passive', 'J1-2 CONN-2 Passive'] }],
+    [{ designator: 'U2', name: 'XYZ9000' }, { designator: 'U3', name: 'SENSOR' }, { designator: 'J1', name: 'HDR' }]);
+  assert.ok(has(f, 'regulator-caps').length >= 1, 'regulator known by its pins: ' + JSON.stringify(f.map(x => x.rule)));
+  // LDO dropout: AMS1117 from a Li-ion cell to 3.3 V, and from 5 V (fine)
+  const ldo = vin => R([{ net: vin, pins: ['U4-3 AMS1117-VIN Passive', 'C1-1 C-1 Passive'] }, { net: '3V3', pins: ['U4-2 AMS1117-VOUT Passive', 'C2-1 C-1 Passive'] }, { net: 'GND', pins: ['U4-1 AMS1117-GND Passive', 'C1-2 C-2 Passive', 'C2-2 C-2 Passive'] }],
+    [{ designator: 'U4', name: 'AMS1117-3.3' }, { designator: 'C1', name: '10uF' }, { designator: 'C2', name: '10uF' }]);
+  assert.equal(has(ldo('VBAT'), 'ldo-dropout').length, 1, 'Li-ion to 3.3 V through an AMS1117 drops out');
+  assert.equal(has(ldo('5V'), 'ldo-dropout').length, 0, '5 V to 3.3 V has 1.7 V of headroom');
+  assert.equal(has(ldo('3V6'), 'ldo-dropout').length, 1, '3.6 V to 3.3 V is too little for an AMS1117');
+  // logic levels: a 5 V-only sensor output straight into an ESP32 pin
+  const lvl = extra => R([{ net: '5V', pins: ['U5-1 HCSR04-VCC Passive'] }, { net: '3V3', pins: ['U1-2 ESP32-3V3 Passive', 'U1-3 ESP32-VDD Passive'] }, { net: 'ECHO', pins: ['U5-3 HCSR04-ECHO Passive', 'U1-20 ESP32-IO5 Passive', ...extra] }, { net: 'GND', pins: ['U5-4 HCSR04-GND Passive', 'U1-1 ESP32-GND Passive'] }],
+    [{ designator: 'U5', name: 'HC-SR04' }, { designator: 'U1', name: 'ESP32-S3-WROOM-1' }, { designator: 'R9', name: '10k' }]);
+  assert.equal(has(lvl([]), 'logic-level').length, 1, '5 V output into an ESP32');
+  assert.equal(has(lvl(['R9-1 R-1 Passive']), 'logic-level').length, 0, 'a divider resistor on the net: assumed handled');
+  console.log('review new rules ok');
+}
 // Empty input does not crash
 assert.equal(reviewDesign({ nets: [] }, []).findings.length, 0);
 assert.equal(bringupPlan({ nets: [] }, []).rails.length, 0);

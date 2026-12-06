@@ -6,7 +6,7 @@ import { WebSocketServer } from 'ws';
 import { z } from 'zod';
 import { buildNets, mergePages } from '../../extension/src/parse.ts';
 import { BLOCKS, expandBlock, offSheetParts } from './blocks.js';
-import { designCheck, judgeFeasibility, judgeRoute, slotViolationPoints } from './check.js';
+import { designCheck, judgeFeasibility, judgeRoute, netsToReroute, slotViolationPoints } from './check.js';
 import { bringupPlan, partQueries, rankParts, reconcileParts, reviewDesign } from './engine.js';
 import { CALC_TYPES, calc, compactParts } from './calc.js';
 import { cliCall, cliUsable, transportMode } from './cli-transport.js';
@@ -15,6 +15,7 @@ import { renderReport } from './report.js';
 import { loadPackage, renderFabReport, verifyFabPackage } from './fabcheck.js';
 import { planPlacement } from './place.js';
 import { readEnet, unconnectedFindings } from './enet.js';
+import { boardManifest, bomCompare, bomHtml, bomLines, checkRequirements, readKicadNet, testPointPlan } from './boardtools.js';
 import { statSync } from 'node:fs';
 import { addPlanes, cancelRouter, describeDsn, fitClearance, keepFromEdge, keepFromHoles, routerCommand, routerStatus, runRouter, selectHoleKeepouts } from './freeroute.js';
 import { checkPinout, findDiffPairs, judgeDecoupling, judgeDiffPairs, judgeLayoutIntegrity, netReport } from './advanced.js';
@@ -23,7 +24,12 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
-const PORT = Number(process.env.EASYEDA_BRIDGE_PORT) || 52741; // extension hardcodes 52741
+// B7: 52741 first (every existing setup); a second Claude session falls back to the next free port of the list, and the user picks
+// that port in EasyEDA (Claude > Choose Port). EASYEDA_BRIDGE_PORT fixes one port and turns the fallback off.
+export const BRIDGE_PORTS = [52741, 52742, 52743, 52744];
+const listed = String(process.env.EASYEDA_BRIDGE_PORTS ?? '').split(',').map(Number).filter(n => n > 1024 && n < 65536); // tests
+const PORTS = Number(process.env.EASYEDA_BRIDGE_PORT) ? [Number(process.env.EASYEDA_BRIDGE_PORT)] : listed.length ? listed : BRIDGE_PORTS;
+let PORT = PORTS[0];
 const TIMEOUT_MS = Number(process.env.EASYEDA_BRIDGE_TIMEOUT_MS) || 20000;
 // Claude Code only captures server stderr at startup, so also keep a file log for live debugging.
 // In the user's home, not the shared temp dir (on Linux another user could plant a symlink at a /tmp path).
@@ -88,19 +94,24 @@ const reject = (ws, reason) => {
 // `https://client` is the EasyEDA Pro desktop app's origin (seen live 2026-11-28); web app is *.easyeda.com / *.lceda.cn.
 const isAllowedOrigin = o => !o || !/^https?:/i.test(o) || o === 'https://client' || /^https:\/\/([\w-]+\.)*(easyeda\.com|lceda\.cn)$/i.test(o);
 
-const wss = new WebSocketServer({ host: '127.0.0.1', port: PORT });
-wss.on('listening', () => log(`waiting for EasyEDA on ws://127.0.0.1:${PORT}`));
-wss.on('error', e => {
-  listenError = e.code === 'EADDRINUSE' ? `port ${PORT} is in use (another Claude session already runs the bridge?)` : e.message;
-  log(listenError);
-});
-// Failed WebSocket handshakes (bad upgrade request etc.) never reach 'connection'; log them too.
-// With this listener attached, ws leaves closing the socket to us - so answer 400 and close, or it hangs open.
-wss.on('wsClientError', (err, socket, req) => {
-  log(`handshake rejected: ${err.message} (origin: ${req.headers.origin ?? 'none'}, ua: ${req.headers['user-agent'] ?? 'none'})`);
-  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
-});
-wss.on('connection', (ws, req) => {
+function listen(i = 0) {
+  PORT = PORTS[i];
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: PORT });
+  wss.on('listening', () => { listenError = null; log(`waiting for EasyEDA on ws://127.0.0.1:${PORT}`); });
+  wss.on('error', e => {
+    if (e.code === 'EADDRINUSE' && i + 1 < PORTS.length) { log(`port ${PORT} is in use, trying ${PORTS[i + 1]}`); return listen(i + 1); }
+    listenError = e.code === 'EADDRINUSE' ? `port${PORTS.length > 1 ? 's' : ''} ${PORTS.join(', ')} ${PORTS.length > 1 ? 'are' : 'is'} in use (other Claude sessions already run the bridge?)` : e.message;
+    log(listenError);
+  });
+  // Failed WebSocket handshakes (bad upgrade request etc.) never reach 'connection'; log them too.
+  // With this listener attached, ws leaves closing the socket to us - so answer 400 and close, or it hangs open.
+  wss.on('wsClientError', (err, socket, req) => {
+    log(`handshake rejected: ${err.message} (origin: ${req.headers.origin ?? 'none'}, ua: ${req.headers['user-agent'] ?? 'none'})`);
+    socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+  });
+  wss.on('connection', onConnection);
+}
+function onConnection(ws, req) {
   const origin = req.headers.origin;
   if (!isAllowedOrigin(origin)) {
     log(`rejected connection from origin ${origin}`);
@@ -146,7 +157,8 @@ wss.on('connection', (ws, req) => {
     log('extension disconnected');
     failPending(); // fail in-flight calls now instead of letting them sit until their (up to 10 min) timeout
   });
-});
+}
+listen();
 
 // Heartbeat to the paired extension: EasyEDA does not tell the extension when its socket dies (server restart), so the
 // extension treats a paired link that has been silent for 32 s as dead and reconnects (retryDecision in parse.ts).
@@ -246,7 +258,7 @@ function bridgeCall(method, params, timeoutMs) {
 }
 
 // --- MCP side -------------------------------------------------------------
-const SERVER_VERSION = '0.47.0';
+const SERVER_VERSION = '0.48.0';
 // add_note (0.28.0) needs extension 0.28.0; older builds answer 'method not allowed' for it only.
 const server = new McpServer({ name: 'easyeda', version: SERVER_VERSION });
 const text = s => ({ content: [{ type: 'text', text: s }] });
@@ -453,6 +465,17 @@ async function recordDrc(result) {
   const pcb = await docUuid('pcb').catch(() => undefined); // unknown PCB -> export stays locked (d.pcb !== uuid)
   saveState({ lastDrc: { at: new Date().toISOString(), pcb, total: result.length, clearance: result.length - unconnected, unconnected } });
 }
+// C8: part facts read from EasyEDA are kept in ~/easyeda-backups/parts-cache.json (LCSC number -> facts and the date read), so a
+// later check works offline. Served only when EasyEDA cannot answer, and marked as cached with its date.
+const partsCacheFile = () => join(BACKUP_DIR, 'parts-cache.json'); // BACKUP_DIR is set further down
+function readPartsCache() { try { return JSON.parse(readFileSync(partsCacheFile(), 'utf8')); } catch { return {}; } }
+function savePartsCache(result) {
+  if (!result || typeof result !== 'object') return;
+  const cache = readPartsCache(), at = new Date().toISOString();
+  for (const [lcsc, facts] of Object.entries(result)) if (/^C\d+$/.test(lcsc) && facts?.found) cache[lcsc] = { ...(cache[lcsc]?.pins && !facts.pins ? { pins: cache[lcsc].pins } : {}), ...facts, readAt: at };
+  try { mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 }); writeFileSync(partsCacheFile(), JSON.stringify(cache), { mode: 0o600 }); } catch { /* a cache is a convenience */ }
+}
+
 for (const [name, [method, description, inputSchema = {}, timeoutMs]] of Object.entries(TOOLS)) {
   const readOnly = READ_ONLY.has(name);
   server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly && DESTRUCTIVE.has(name) } }, async args => {
@@ -470,7 +493,15 @@ for (const [name, [method, description, inputSchema = {}, timeoutMs]] of Object.
         if (!size) throw new Error('could not read the board outline size: give board_w_mm and board_h_mm');
         args = { ...args, board_w_mm: args?.board_w_mm ?? size[0], board_h_mm: args?.board_h_mm ?? size[1] };
       }
-      const result = method === 'nets' ? await nets(args, timeoutMs) : await call(method, args, timeoutMs);
+      let result;
+      try { result = method === 'nets' ? await nets(args, timeoutMs) : await call(method, args, timeoutMs); }
+      catch (e) {
+        if (name !== 'easyeda_verify_parts') throw e;
+        const cache = readPartsCache(), hits = Object.fromEntries((args.lcsc ?? []).filter(l => cache[l.toUpperCase()]).map(l => [l, { ...cache[l.toUpperCase()], cached: true }]));
+        if (!Object.keys(hits).length) throw e;
+        return text(JSON.stringify({ ...hits, note: `EasyEDA did not answer (${e.message.slice(0, 120)}): these are the facts read earlier (readAt), not checked now${(args.lcsc ?? []).length > Object.keys(hits).length ? '; parts not in the cache are missing' : ''}` }));
+      }
+      if (name === 'easyeda_verify_parts') savePartsCache(result);
       // Everything that isn't a connection error counts as "clearance", so an unfamiliar error type name
       // can never make the fab-export gate read a dirty board as clean.
       // Names: 3.x "Clearance Error"/"Connection Error", 4.1 "Safe Spacing"/"No Connection".
@@ -486,7 +517,7 @@ for (const [name, [method, description, inputSchema = {}, timeoutMs]] of Object.
 }
 
 server.registerTool('easyeda_calc', {
-  description: `Design calculations, no EasyEDA needed. type: ${CALC_TYPES.join(', ')}. params: track_width {current_a, rise_c?, copper_oz?, inner?}; ldo {vin, vout, current_a, theta_ja, ambient_c?, tj_max_c?}; crystal_caps {load_pf, stray_pf?}; feedback_divider {vref, r_top, r_bottom}; led_resistor {supply_v, vf, current_ma}; microstrip {width_mm, height_mm, er?, thickness_mm?}; diff_pair {same plus gap_mm}. Datasheet values must come from the datasheet.`,
+  description: `Design calculations, no EasyEDA needed. type: ${CALC_TYPES.join(', ')}. params: track_width {current_a, rise_c?, copper_oz?, inner?}; ldo {vin, vout, current_a, theta_ja, ambient_c?, tj_max_c?}; crystal_caps {load_pf, stray_pf?}; feedback_divider {vref, r_top, r_bottom}; led_resistor {supply_v, vf, current_ma}; microstrip {width_mm, height_mm, er?, thickness_mm?}; diff_pair {same plus gap_mm}. via_current {drill_mm, plating_um?, rise_c?, board_mm?}; mosfet_thermal {rds_on_mohm, current_a, theta_ja, ambient_c?, tj_max_c?, duty?, hot_factor?}. Datasheet values must come from the datasheet.`,
   inputSchema: { type: z.enum(CALC_TYPES), params: z.record(z.string(), z.union([z.number(), z.boolean()])) },
   annotations: { readOnlyHint: true },
 }, async ({ type, params }) => {
@@ -537,17 +568,17 @@ async function dfmFor({ outer_copper_oz, thickness_mm } = {}) {
 // Review a design from an exported netlist file (.enet, JLCEDA type), no EasyEDA needed (task #86). Reads one file the caller names:
 // it must be a .enet no bigger than 30 MB and must parse as an EasyEDA netlist; nothing from the file is returned except review results.
 server.registerTool('easyeda_review_file', {
-  description: 'Review a design from an exported EasyEDA netlist file (.enet, export type JLCEDA) with no EasyEDA running. Same rules as easyeda_review plus unconnected power pins and unconnected pins (the file lists them). write_report also saves the one-file HTML report. A list of leads, never an approval.',
+  description: 'Review a design from an exported EasyEDA netlist file (.enet, export type JLCEDA) or a KiCad netlist (.net, from kicad-cli sch export netlist) with no EasyEDA running. Same rules as easyeda_review plus unconnected power pins and unconnected pins (the file lists them). write_report also saves the one-file HTML report. A list of leads, never an approval.',
   inputSchema: { path: z.string().min(5).max(500).describe('path of the .enet file'), write_report: z.boolean().optional() },
   annotations: { readOnlyHint: false, destructiveHint: false },
 }, async ({ path, write_report = false }) => {
   try {
-    if (!/\.enet$/i.test(path)) throw new Error('give the path of an .enet netlist (EasyEDA: export netlist, type JLCEDA)');
+    if (!/\.(enet|net)$/i.test(path)) throw new Error('give the path of an .enet netlist (EasyEDA: export netlist, type JLCEDA) or a KiCad .net netlist (kicad-cli sch export netlist)');
     // A network path (\\host\share, //host/share, \\?\) would make Windows open a connection and send the user's credentials hash to that host.
     if (/^[\\/]{2}/.test(path)) throw new Error('network paths are not read: copy the .enet to a local folder and give that path');
     const st = statSync(path);
     if (!st.isFile() || st.size > 30e6) throw new Error('the file is missing, not a file, or larger than 30 MB');
-    const data = readEnet(readFileSync(path, 'utf8'));
+    const data = /\.net$/i.test(path) ? readKicadNet(readFileSync(path, 'utf8')) : readEnet(readFileSync(path, 'utf8'));
     const review = reviewDesign(data.netlist, reconcileParts(data.parts, data.netlist.nets).parts);
     const extra = unconnectedFindings(data.unconnected);
     const findings = [...review.findings, ...extra];
@@ -779,6 +810,78 @@ server.registerTool('easyeda_bringup_plan', {
   catch (e) { return { ...text(e.message), isError: true }; }
 });
 
+// Local file reads shared by the new offline tools: no network paths, size limit
+function readLocal(path, re, what, max = 5e6) {
+  if (!re.test(path)) throw new Error(`give the path of ${what}`);
+  if (/^[\\/]{2}/.test(path)) throw new Error('network paths are not read: copy the file to a local folder and give that path');
+  const st = statSync(path);
+  if (!st.isFile() || st.size > max) throw new Error('the file is missing, not a file, or too large');
+  return readFileSync(path, 'utf8');
+}
+const nowStamp = () => new Date().toISOString().replace(/[:.]/g, '-');
+
+server.registerTool('easyeda_board_manifest', {
+  description: 'Write board-manifest.json for other tools (for example a firmware plugin): parts with LCSC numbers, MCUs, power rails, programming interfaces, buses found on net names (I2C, SPI, UART, USB, CAN, SWD) and every MCU signal pin with its net. Read from the open schematic; nothing in EasyEDA changes. The file goes to ~/easyeda-backups/manifests unless write is false.',
+  inputSchema: { write: z.boolean().optional() },
+  annotations: { readOnlyHint: false, destructiveHint: false },
+}, async ({ write = true }) => {
+  try {
+    const { netlist, parts } = await netsAndParts();
+    let project; try { project = (await call('project_info', {}, CHECK_MS))?.friendlyName ?? undefined; } catch { project = undefined; }
+    const manifest = boardManifest(netlist, parts, { project });
+    let file;
+    if (write) {
+      const dir = join(BACKUP_DIR, 'manifests');
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      file = join(dir, `${safeName(project ?? 'board')}-board-manifest.json`);
+      writeFileSync(file, JSON.stringify(manifest, null, 2), { mode: 0o600 });
+    }
+    return text(JSON.stringify({ ...(file ? { file } : {}), parts: manifest.parts.length, mcus: manifest.mcus, rails: manifest.rails, buses: manifest.buses, mcuPins: manifest.mcuPins.length, note: manifest.note }));
+  } catch (e) { return { ...text(e.message), isError: true }; }
+});
+
+server.registerTool('easyeda_test_points', {
+  description: 'Read-only: which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Returns the list and a placement suggestion; it places nothing.',
+  annotations: { readOnlyHint: true },
+}, async () => {
+  try { const { netlist, parts } = await netsAndParts(); return text(JSON.stringify(testPointPlan(netlist, parts))); }
+  catch (e) { return { ...text(e.message), isError: true }; }
+});
+
+server.registerTool('easyeda_requirements_check', {
+  description: 'Check the open design against a requirements file (JSON): {"rails":[{"net":"3V3","volts":3.3}], "interfaces":["USB-C","SWD","UART","I2C","SPI","CAN","USB"], "mcu":"ESP32-C3", "parts":[{"lcsc":"C6186","count":1}], "max_parts":60, "board":{"max_w_mm":50,"max_h_mm":30,"layers":2}}. Every line is answered pass, fail or not checked (board size and layers need an open PCB). Checked from names, so a pass is a lead, not a sign-off.',
+  inputSchema: { path: z.string().min(5).max(500).describe('path of the requirements .json file') },
+  annotations: { readOnlyHint: true },
+}, async ({ path }) => {
+  try {
+    let spec;
+    try { spec = JSON.parse(readLocal(path, /\.json$/i, 'a requirements .json file')); } catch (e) { throw new Error(/JSON/.test(e.message) ? `the requirements file is not valid JSON: ${e.message}` : e.message); }
+    const { netlist, parts } = await netsAndParts();
+    let board;
+    if (spec?.board) try { const f = readDsnFacts((await call('pcb_export_dsn', {}, LONG_MS))?.dsn ?? ''); if (f.sizeMm) board = { w_mm: f.sizeMm[0], h_mm: f.sizeMm[1], layers: f.layers }; } catch { board = undefined; }
+    return text(JSON.stringify(checkRequirements(spec, netlist, parts, board)));
+  } catch (e) { return { ...text(e.message), isError: true }; }
+});
+
+server.registerTool('easyeda_bom_report', {
+  description: 'BOM of the open schematic as an interactive HTML page (filter box, sortable columns, LCSC links, parts without an LCSC number marked) plus a snapshot file for later comparison. compare_with = an earlier snapshot (.bom.json) gives what was added, removed and changed per designator. Files go to ~/easyeda-backups/reports. Prices and stock are not included (no live supplier data).',
+  inputSchema: { compare_with: z.string().min(5).max(500).optional().describe('path of an earlier .bom.json snapshot') },
+  annotations: { readOnlyHint: false, destructiveHint: false },
+}, async ({ compare_with }) => {
+  try {
+    const earlier = compare_with ? JSON.parse(readLocal(compare_with, /\.bom\.json$/i, 'a .bom.json snapshot written by this tool')) : undefined;
+    const { parts } = await netsAndParts();
+    const lines = bomLines(parts);
+    const generated = new Date().toISOString();
+    const dir = join(BACKUP_DIR, 'reports');
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const base = join(dir, `bom-${nowStamp()}`);
+    writeFileSync(`${base}.html`, bomHtml(lines, { title: 'Bill of materials', generated }), { mode: 0o600 });
+    writeFileSync(`${base}.bom.json`, JSON.stringify({ generated, lines }), { mode: 0o600 });
+    return text(JSON.stringify({ html: `${base}.html`, snapshot: `${base}.bom.json`, lines: lines.length, parts: parts.length, withoutLcsc: lines.filter(l => !l.lcsc).flatMap(l => l.refs), ...(earlier ? { compare: bomCompare(earlier, { generated, lines }) } : {}) }));
+  } catch (e) { return { ...text(e.message), isError: true }; }
+});
+
 // Smart part search: EasyEDA's keyword search is a fuzzy ranking, so try several queries server-side and rank the
 // results ourselves. The raw results (kilobytes per part) never reach the conversation; only a short list does.
 server.registerTool('easyeda_find_part', {
@@ -965,6 +1068,56 @@ server.registerTool('easyeda_pcb_route_checked', {
     return text(JSON.stringify({ ...verdict, fill, checkpoint: saved, ...(saved && verdict.verdict !== 'clean' ? { undo: `easyeda_pcb_restore_checkpoint file=${saved}` } : {}) }));
   } catch (e) { return { ...text(e.message), isError: true }; }
 });
+// C2: fix DRC errors by re-routing the nets found at each error. Deletes tracks, so the hook asks first; a checkpoint is saved
+// first and the board is put back after any try that does not lower the error count.
+server.registerTool('easyeda_pcb_fix_drc', {
+  description: "Try to clear DRC errors automatically: saves a PCB checkpoint, reads the copper at each error point, deletes the tracks of those nets and routes them again with EasyEDA's router, then runs DRC. At most `tries` rounds (default 2, max 3); a round that does not lower the error count is undone (the board goes back to the checkpoint) and the loop stops. It does not move parts: errors that need a part moved are reported back. keep: nets never to delete (default GND-like nets are allowed).",
+  inputSchema: { tries: z.number().int().min(1).max(3).optional(), keep: z.array(z.string()).max(50).optional() },
+  annotations: { destructiveHint: true },
+}, async ({ tries = 2, keep = [] }) => {
+  try {
+    const { source, document } = await call('pcb_document_source', {}, CHECK_MS);
+    mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
+    const saved = `${safeName(document?.uuid ?? 'pcb')}-before-fixdrc-${new Date().toISOString().replace(/[:.]/g, '-')}.epcb`;
+    writeFileSync(join(BACKUP_DIR, saved), source, { mode: 0o600 });
+    prune(`${safeName(document?.uuid ?? 'pcb')}-`, '.epcb');
+    saveState({ lastPcbCheckpoint: { at: new Date().toISOString(), file: saved, doc: document?.uuid } });
+    let drc = await call('drc', {}, LONG_MS);
+    if (!Array.isArray(drc)) throw new Error('DRC gave no list, nothing was changed');
+    const before = drc.length;
+    const rounds = [];
+    let good = source, stop;
+    for (let round = 1; round <= tries && drc.length; round++) {
+      const pts = drc.filter(v => Number.isFinite(v?.x_mm) && Number.isFinite(v?.y_mm)).slice(0, 10);
+      const near = [];
+      for (const v of pts) near.push(await call('pcb_nearby', { x_mm: v.x_mm, y_mm: v.y_mm, radius_mm: 0.5 }, LONG_MS).catch(() => ({})));
+      const pick = netsToReroute(pts, near, keep);
+      if (!pick.nets.length) { stop = 'no track or via of a net sits at the error points: the errors need a part moved or a rule changed'; break; }
+      const now = await call('pcb_document_info', {}, CHECK_MS);
+      if (document?.uuid && now?.uuid !== document.uuid) throw new Error('a different PCB is open now; stopped');
+      invalidateDrc();
+      await call('pcb_delete_tracks', { nets: pick.nets }, LONG_MS);
+      const route = await call('pcb_auto_route', { nets: pick.nets }, LONG_MS);
+      await call('pcb_rebuild_pours', {}, LONG_MS);
+      const after = await call('drc', {}, LONG_MS);
+      const n = Array.isArray(after) ? after.length : Infinity;
+      rounds.push({ round, nets: pick.nets, skipped: pick.skipped, failedNets: route?.failedNets ?? [], errorsBefore: drc.length, errorsAfter: Array.isArray(after) ? after.length : 'unknown' });
+      if (n >= drc.length) {
+        await call('pcb_set_document_source', { source: good, expectUuid: document?.uuid }, CHECK_MS);
+        await call('pcb_rebuild_pours', {}, LONG_MS).catch(() => undefined);
+        rounds[rounds.length - 1].undone = true;
+        drc = await call('drc', {}, LONG_MS);
+        stop = 'the last round did not lower the error count, so it was undone';
+        break;
+      }
+      drc = after;
+      good = (await call('pcb_document_source', {}, CHECK_MS)).source;
+    }
+    if (Array.isArray(drc)) await recordDrc(drc);
+    const verdict = judgeRoute({}, drc);
+    return text(JSON.stringify({ errorsBefore: before, errorsAfter: Array.isArray(drc) ? drc.length : 'unknown', rounds, ...(stop ? { stopped: stop } : {}), verdict: verdict.verdict, violations: verdict.violations, unconnectedAt: verdict.unconnectedAt, checkpoint: saved, undo: `easyeda_pcb_restore_checkpoint file=${saved}` }));
+  } catch (e) { return { ...text(e.message), isError: true }; }
+});
 server.registerTool('easyeda_pcb_freeroute_status', {
   description: 'Is FreeRouting running, and for how long. Read-only; works while the routing call is still waiting.',
   annotations: { readOnlyHint: true },
@@ -975,19 +1128,19 @@ server.registerTool('easyeda_pcb_freeroute_cancel', {
 }, async () => text(JSON.stringify({ cancelled: cancelRouter() })));
 server.registerTool('easyeda_open_document', {
   description: 'Bring the schematic (kind "schematic", optional page uuid) or the PCB (kind "pcb") to the front in EasyEDA and leave it there. Schematic edits fail while the PCB tab is in front. Needs extension 0.35.0. Changes only which tab is shown.',
-  inputSchema: { kind: z.enum(['schematic', 'pcb']), page: z.string().max(64).optional() },
+  inputSchema: { kind: z.enum(['schematic', 'pcb']), page: z.string().max(64).optional(), board: z.string().min(1).max(80).optional().describe('board name in a project with several boards (easyeda_project_info lists them); every later call works on that board until another is chosen. Needs extension 0.47.0') },
   annotations: { readOnlyHint: false, destructiveHint: false },
-}, async ({ kind, page }) => {
-  try { return text(JSON.stringify(await call('switch_document', { kind: kind === 'pcb' ? 'pcb' : 'sch', page }, LONG_MS))); }
+}, async ({ kind, page, board }) => {
+  try { return text(JSON.stringify(await call('switch_document', { kind: kind === 'pcb' ? 'pcb' : 'sch', page, board }, LONG_MS))); }
   catch (e) { return { ...text(/method not allowed/.test(e.message) ? 'the Claude Bridge extension is older than this server: install the 0.35.0 .eext, then click Claude > Connect' : e.message), isError: true }; }
 });
 
 // Advanced routing (multi-layer, dense) with FreeRouting: checkpoint -> DSN -> router -> SES import -> fill -> DRC.
 server.registerTool('easyeda_pcb_freeroute', {
   description: "Route the PCB with FreeRouting, an external program the user installs (use for 4+ layers or dense boards, where EasyEDA's router stalls). Saves a PCB checkpoint, exports DSN, routes, imports the session, rebuilds pours and judges by DRC. Needs extension 0.33.0 and FREEROUTING_JAR. Can take many minutes.",
-  inputSchema: { export_only: z.boolean().optional().describe('only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board'), holes: z.array(z.object({ x_mm: z.number(), y_mm: z.number(), hole_mm: z.number().min(0.2).max(10) })).max(40).optional().describe('holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC "Slot Region" errors of a first route'), slot_retry: z.boolean().optional().describe('default false. When the finished route leaves "Slot Region" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool'), auto_keepouts: z.boolean().optional().describe('default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off'), optimize: z.boolean().optional().describe('default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides'), threads: z.number().int().min(1).max(64).optional(), edge_mm: z.number().min(0.1).max(2).optional().describe('keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge'), planes: z.record(z.string(), z.string()).optional().describe('inner copper areas as layer -> net, e.g. {"Inner1":"GND","Inner2":"3V3"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer'), passes: z.number().int().min(1).max(500).optional().describe('router passes, default 60'), minutes: z.number().int().min(1).max(60).optional().describe('time limit, default 20') },
+  inputSchema: { export_only: z.boolean().optional().describe('only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board'), holes: z.array(z.object({ x_mm: z.number(), y_mm: z.number(), hole_mm: z.number().min(0.2).max(10) })).max(40).optional().describe('holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC "Slot Region" errors of a first route'), slot_fence_mm: z.number().min(0.3).max(2).optional().describe('size of each slot_retry fence, default 0.6 mm; a spot the DRC names again in the second retry gets a fence 1.5 times bigger (at most 2 mm)'), slot_retry: z.boolean().optional().describe('default false. When the finished route leaves "Slot Region" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool'), auto_keepouts: z.boolean().optional().describe('default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off'), optimize: z.boolean().optional().describe('default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides'), threads: z.number().int().min(1).max(64).optional(), edge_mm: z.number().min(0.1).max(2).optional().describe('keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge'), planes: z.record(z.string(), z.string()).optional().describe('inner copper areas as layer -> net, e.g. {"Inner1":"GND","Inner2":"3V3"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer'), passes: z.number().int().min(1).max(500).optional().describe('router passes, default 60'), minutes: z.number().int().min(1).max(60).optional().describe('time limit, default 20') },
   annotations: { destructiveHint: true },
-}, async ({ export_only = false, planes, edge_mm, holes, slot_retry = false, auto_keepouts = true, optimize, threads, passes = 60, minutes = 20 }) => {
+}, async ({ export_only = false, planes, edge_mm, holes, slot_retry = false, slot_fence_mm = 0.6, auto_keepouts = true, optimize, threads, passes = 60, minutes = 20 }) => {
   try {
     routerCommand(process.env, 'in', 'out', passes); // fail fast when not set up, before touching anything
     const { source, document } = await call('pcb_document_source', {}, CHECK_MS);
@@ -1028,11 +1181,15 @@ server.registerTool('easyeda_pcb_freeroute', {
     let cleared = false;
     try {
       for (let round = 1; slot_retry && round <= 2 && verdict.verdict !== 'clean'; round++) {
-        const pts = slotViolationPoints(drc).filter(p => !extra.some(e => Math.hypot(e.x_mm - p.x_mm, e.y_mm - p.y_mm) < 0.3));
-        if (!pts.length || (holes?.length ?? 0) + auto.keep.length + extra.length + pts.length > 100) break;
+        const named = slotViolationPoints(drc);
+        // a spot named again although it was fenced: the fence was too small, make it bigger (proven size was 0.6 mm on one board only)
+        let grown = 0;
+        for (const e of extra) if (named.some(p => Math.hypot(e.x_mm - p.x_mm, e.y_mm - p.y_mm) < 0.3 + e.hole_mm / 2) && e.hole_mm < 2) { e.hole_mm = Math.min(2, Math.round(e.hole_mm * 1.5 * 100) / 100); grown++; }
+        const pts = named.filter(p => !extra.some(e => Math.hypot(e.x_mm - p.x_mm, e.y_mm - p.y_mm) < 0.3 + e.hole_mm / 2));
+        if ((!pts.length && !grown) || (holes?.length ?? 0) + auto.keep.length + extra.length + pts.length > 100) break;
         const same = await call('pcb_document_info', {}, CHECK_MS);
         if (document?.uuid && same?.uuid !== document.uuid) throw new Error('a different PCB is open now, nothing cleared');
-        extra.push(...pts.map(p => ({ ...p, hole_mm: 0.6 })));
+        extra.push(...pts.map(p => ({ ...p, hole_mm: slot_fence_mm })));
         await call('pcb_clear_routing', {}, LONG_MS);
         cleared = true;
         const again = await call('pcb_export_dsn', {}, LONG_MS);
@@ -1057,7 +1214,7 @@ server.registerTool('easyeda_pcb_freeroute', {
       throw e;
     }
     // A retry is not always better (it can trade a slot error for an unrouted net): show every route so the person can choose the checkpoint
-    if (extra.length) keepouts.slotRetry = { fencedPoints: extra.length, rounds };
+    if (extra.length) keepouts.slotRetry = { fencedPoints: extra.length, fenceMm: [...new Set(extra.map(e => e.hole_mm))].sort((x, y) => x - y), rounds };
     return text(JSON.stringify({ ...verdict, routerSaid: undefined, keepouts, fill, checkpoint: `${base}.epcb`, ...(verdict.verdict !== 'clean' ? { undo: `easyeda_pcb_restore_checkpoint file=${base}.epcb` } : {}) }));
   } catch (e) { return { ...text(e.message), isError: true }; }
 });
@@ -1110,7 +1267,9 @@ server.registerTool('easyeda_pcb_set_net_width', {
     if (!snapshot?.config || !Array.isArray(snapshot?.netRules)) throw new Error('could not read the current design rules, so nothing was changed (update the Claude Bridge extension?)');
     mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
     const file = `rules-${safeName(args.profile ?? 'Power')}-${new Date().toISOString().replace(/[:.]/g, '-')}.rules.json`;
-    writeFileSync(join(BACKUP_DIR, file), JSON.stringify(snapshot), { mode: 0o600 });
+    // F-13: the backup names the PCB it came from, so it is never put back onto another board
+    let pcb; try { pcb = await docUuid('pcb'); } catch { pcb = undefined; }
+    writeFileSync(join(BACKUP_DIR, file), JSON.stringify({ pcb, snapshot }), { mode: 0o600 });
     prune(`rules-${safeName(args.profile ?? 'Power')}-`, '.rules.json');
     invalidateDrc();
     const { before, ...result } = await call('pcb_set_net_width', args, CHECK_MS);
@@ -1133,7 +1292,13 @@ server.registerTool('easyeda_pcb_restore_design_rules', {
   try {
     if (!file) return text(JSON.stringify({ dir: BACKUP_DIR, backups: listBackups('.rules.json') }));
     if (!validBackupName(file) || !file.endsWith('.rules.json')) throw new Error('invalid backup name');
-    const saved = JSON.parse(readFileSync(join(BACKUP_DIR, file), 'utf8'));
+    const raw = JSON.parse(readFileSync(join(BACKUP_DIR, file), 'utf8'));
+    // new backups are {pcb, snapshot}; older ones are the bare snapshot (no board recorded)
+    const saved = raw?.snapshot ?? raw;
+    if (raw?.pcb) {
+      const now = await docUuid('pcb');
+      if (now !== raw.pcb) throw new Error(`that backup belongs to another PCB (${raw.pcb}); the open PCB is ${now}, so nothing was changed`);
+    }
     invalidateDrc();
     return text(JSON.stringify(await call('pcb_restore_design_rules', { saved }, CHECK_MS)));
   } catch (e) { return { ...text(e.message), isError: true }; }
@@ -1164,7 +1329,8 @@ server.registerTool('easyeda_bridge_status', { description: 'Check whether EasyE
   }
   if (!sock) {
     const last = lastRejection ? ` Last connection attempt was rejected (${lastRejection.reason}, ${lastRejection.at}).` : '';
-    return text(`${OFFLINE} When EasyEDA asks for the pairing code, enter: ${PAIR_DISPLAY} (stored in ${PAIR_FILE}; delete that file and restart to get a new code).${last}`);
+    const port = PORT !== PORTS[0] || PORT !== 52741 ? ` This session listens on port ${PORT} (the first port was taken by another session): in EasyEDA choose Claude > Choose Port and pick ${PORT}.` : '';
+    return text(`${OFFLINE} When EasyEDA asks for the pairing code, enter: ${PAIR_DISPLAY} (stored in ${PAIR_FILE}; delete that file and restart to get a new code).${port}${last}`);
   }
   // Report the extension build so a stale install is visible (builds before 0.5.8 answer ping without a version).
   const ping = await call('ping', {}, 3000).then(r => r, e => ({ version: e.timedOut ? 'not answering' : 'older than 0.5.8' }));
@@ -1173,7 +1339,7 @@ server.registerTool('easyeda_bridge_status', { description: 'Check whether EasyE
   saveState({ versions: { extension: v, server: SERVER_VERSION, easyeda: ping?.eda } });
   if (typeof ping?.version === 'string') extensionVersion = ping.version;
   if (olderThan(extensionVersion, MIN_EXTENSION)) return text(`connected, but the extension is too old: ${TOO_OLD()}`);
-  return text(`connected (extension ${v}, server ${SERVER_VERSION}${eda})`);
+  return text(`connected (extension ${v}, server ${SERVER_VERSION}${eda}, port ${PORT})`);
 });
 
 await server.connect(new StdioServerTransport());

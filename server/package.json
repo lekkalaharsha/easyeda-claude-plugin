@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "esbuild src/index.js --bundle --platform=node --format=esm --target=node20 --outfile=../easyeda-plugin/server/index.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\" && node scripts/save-tools.mjs && esbuild ../extension/src/index.ts --bundle --platform=browser --format=iife --global-name=__ext --target=es2022 --log-level=error --outfile=../easyeda-plugin/server/cli-handlers.js",
-    "test": "node ../easyeda-plugin/hooks/guard.test.js && node test/blocks.test.mjs && node test/check.test.mjs && node test/engine.test.mjs && node test/calc.test.mjs && node test/freeroute.test.mjs && node test/dfm.test.mjs && node test/report.test.mjs && node test/enet.test.mjs && node test/advanced.test.mjs && node test/find-part.test.mjs && node test/fabcheck.test.mjs && node test/place.test.mjs && npm run build && node test/guardrails.test.mjs && node test/skills.test.mjs && node test/cli-transport.test.mjs && node test/check.mjs"
+    "test": "node ../easyeda-plugin/hooks/guard.test.js && node test/blocks.test.mjs && node test/check.test.mjs && node test/engine.test.mjs && node test/calc.test.mjs && node test/freeroute.test.mjs && node test/dfm.test.mjs && node test/report.test.mjs && node test/enet.test.mjs && node test/boardtools.test.mjs && node test/advanced.test.mjs && node test/find-part.test.mjs && node test/fabcheck.test.mjs && node test/place.test.mjs && npm run build && node test/guardrails.test.mjs && node test/skills.test.mjs && node test/cli-transport.test.mjs && node test/check.mjs && node test/ports.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

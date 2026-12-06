@@ -2,7 +2,22 @@
 
 Versions are plugin / server numbers; the bridge extension has its own (it changes less). "Live" = run on a real EasyEDA Pro 4.1.
 
-## Unreleased (0.47.0, extension 0.46.0)
+## Unreleased (0.48.0, extension 0.47.0)
+
+Built and tested offline (unit tests, the fake EasyEDA bridge, the fake extension); none of it has run in EasyEDA yet. Includes the 0.47.0 fixes below.
+- New tools: `easyeda_pcb_fix_drc` (re-route the nets at DRC error points, undo a round that does not lower the count; asks first), `easyeda_test_points`, `easyeda_requirements_check` (JSON spec), `easyeda_bom_report` (interactive HTML BOM, snapshot, compare), `easyeda_board_manifest` (board-manifest.json).
+- `easyeda_review_file` also reads KiCad `.net` netlists (tested on a hand-written fixture only). Sheet paths are dropped from net names only when the short name is unique.
+- Review rules: decoupling per named supply pin (info), regulators known by VIN/VOUT pins, LDO dropout for well-known parts, 5 V output into a non-5 V-tolerant MCU. Benchmark unchanged: 15/16, 0 false alarms.
+- Calculators `via_current` and `mosfet_thermal`.
+- Rule backups record their PCB; restoring onto another PCB is refused (old backups still restore).
+- `easyeda_pcb_freeroute` `slot_fence_mm`; a spot the DRC names again gets a 1.5x fence.
+- Blocks `reverse_polarity_pfet`, `qwiic_i2c`, `usb_uart_ch340c` (part pins read from the library; not placed live yet).
+- Part facts from `easyeda_verify_parts` are cached and served, marked cached, when EasyEDA does not answer.
+- Extension 0.47.0: a second Claude session listens on the next free port (52741-52744) and bridge status names it, Claude > Choose Port picks it in EasyEDA; `easyeda_open_document` `board` chooses a board in a multi-board project; schematic part moves are all-or-nothing; labels on neighbouring pins no longer stack.
+
+Live checklist for this release: A1-A11 of TASK.md, then: second session port, board choice, a part move that fails halfway, USB-C block labels, fix_drc on a board with errors, the three new blocks, requirements check, BOM page, manifest, test points.
+
+## 0.47.0 (extension 0.46.0)
 
 Fixes from one full-feature sweep (every tool run live on 2026-12-06 in a fresh project and on the USB-C test board), delivered together:
 - Planner: a decoupling capacitor lines up with the IC pin it shares a net with (was the middle of the IC side: 3.8 mm from the pin); any rotation angle gets its turned box (was: treated as unturned). Needs extension 0.46.0 for pin data.

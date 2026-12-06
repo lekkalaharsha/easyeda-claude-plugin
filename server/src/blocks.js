@@ -79,6 +79,35 @@ export const BLOCKS = {
 			'C_IN.1': '$VIN', 'C_IN.2': '$GND', 'C_OUT.1': '$VOUT', 'C_OUT.2': '$GND',
 		},
 	},
+	// The three blocks below: parts and pin numbers read from the EasyEDA library symbols on 2026-12-06 (easyeda_verify_parts pins);
+	// not yet placed and checked on a board.
+	reverse_polarity_pfet: {
+		description: 'Reverse-polarity protection with an AO3401A P-MOSFET on the supply line (about 50 mohm, 4 A part): drain to the input, source to the protected output, gate to GND through 10k. Inputs up to 12 V only (gate-source limit of the part).',
+		ports: ['$VIN', '$VOUT', '$GND'],
+		parts: [
+			{ tag: 'Q', lcsc: 'C15127', dx: 0, dy: 0 },
+			{ tag: 'R_G', lcsc: 'C25804', dx: -100, dy: -90 },
+		],
+		nets: { 'Q.3': '$VIN', 'Q.2': '$VOUT', 'Q.1': 'GATE', 'R_G.1': 'GATE', 'R_G.2': '$GND' },
+	},
+	qwiic_i2c: {
+		description: 'QWIIC / STEMMA QT I2C connector (JST SH 4-pin, SM04B-SRSS-TB): 1 GND, 2 3.3 V, 3 SDA, 4 SCL, mounting tabs to GND. No pull-ups here: the bus needs them once, on the host.',
+		ports: ['$GND', '$3V3', '$SDA', '$SCL'],
+		parts: [{ tag: 'J', lcsc: 'C160404', dx: 0, dy: 0 }],
+		nets: { 'J.1': '$GND', 'J.2': '$3V3', 'J.3': '$SDA', 'J.4': '$SCL', 'J.5': '$GND', 'J.6': '$GND' },
+	},
+	usb_uart_ch340c: {
+		description: 'CH340C USB to UART (no crystal) running from 3.3 V so TXD/RXD are 3.3 V levels: V3 tied to VCC as the datasheet asks for 3.3 V operation, 100 nF on VCC. TXD is the CH340 output (goes to the MCU RX).',
+		ports: ['$3V3', '$GND', '$USB_DP', '$USB_DM', '$TXD', '$RXD'],
+		parts: [
+			{ tag: 'U', lcsc: 'C84681', dx: 0, dy: 0 },
+			{ tag: 'C_VCC', lcsc: 'C14663', dx: 160, dy: 90 },
+		],
+		nets: {
+			'U.16': '$3V3', 'U.4': '$3V3', 'U.1': '$GND', 'U.5': '$USB_DP', 'U.6': '$USB_DM', 'U.2': '$TXD', 'U.3': '$RXD',
+			'C_VCC.1': '$3V3', 'C_VCC.2': '$GND',
+		},
+	},
 	esp32_wroom_min: {
 		description: 'ESP32-WROOM-32 minimum system: 10k+1uF EN reset with RESET button, 10k IO0 with BOOT button, 10 uF + 100 nF decoupling, 4-pin UART header (TXD0, RXD0, 3V3, GND). I2C on IO21/IO22.',
 		ports: ['$3V3', '$GND', '$SDA', '$SCL', '$IO4', '$TXD', '$RXD'],
