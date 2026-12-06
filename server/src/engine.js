@@ -78,6 +78,8 @@ export function ohms(v) {
   return m ? Math.round(Number(m[1]) * (m[2] ? (m[2].toUpperCase() === 'M' ? 1e6 : 1e3) : 1)) : undefined;
 }
 
+// Test-point parts by LCSC number: their names ("5019") and designators do not say "test point". C238131 = Keystone 5019, placed by easyeda_test_points.
+export const TEST_POINT_LCSC = new Set(['C238131', 'C5199798']);
 const RES = ['R', 'RN', 'RP'];
 const REG_RE = /AMS1117|LD1117|NCP1117|LM1117|AP2112|LDO|XC6206|ME6211|RT9013|TLV7\d+|LP5907|MCP170\d|HT73\d+|MIC52\d+|TPS[567]\w+|MP[12]\d{3}|SY80\w+|LM2596|TP4056|BQ2[45]\w+|buck|boost|DC-?DC/i;
 // F-22: a regulator is also known by its pins: named VIN/IN and VOUT/OUT pins on two different rails (an unnamed or new part)
@@ -537,7 +539,7 @@ export function bringupPlan(netlist, parts) {
   const d = indexDesign(netlist, parts);
   const gnd = d.nets.find(n => isGround(n.net))?.net ?? 'GND';
   const sources = [...d.info.values()].filter(p => ['U', 'IC'].includes(p.kind) && isRegulator(d, p));
-  const hasTestPoint = net => d.partsOn(net, ['TP']).length > 0 || [...d.byNet.get(net)?.parts ?? []].some(x => /TESTPOINT|TEST[-_ ]?POINT/i.test(d.text(x)));
+  const hasTestPoint = net => d.partsOn(net, ['TP']).length > 0 || [...d.byNet.get(net)?.parts ?? []].some(x => /TESTPOINT|TEST[-_ ]?POINT/i.test(d.text(x)) || TEST_POINT_LCSC.has(String(d.info.get(x)?.supplierId ?? '').toUpperCase()));
 
   const rails = d.nets.filter(n => d.isRail(n.net)).map(n => {
     const v = railVoltage(n.net);

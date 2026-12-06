@@ -2145,13 +2145,36 @@
     },
     {
       "name": "easyeda_test_points",
-      "description": "Read-only: which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Returns the list and a placement suggestion; it places nothing.",
+      "description": "Which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Without place it only lists them. With place {x, y} it puts a Keystone 5019 SMD test point (LCSC C238131, pin read from the library) on each listed net (priority 1 only unless all: true), in a column on the open schematic page starting at x, y, each wired by a stub and label. Import the changes to the PCB afterwards.",
       "inputSchema": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "place": {
+            "description": "schematic position of the first test point (column grows downward, 40 units apart)",
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ]
+          },
+          "all": {
+            "description": "with place: also the key signals (priority 2), not only rails and ground",
+            "type": "boolean"
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
-        "readOnlyHint": true
+        "readOnlyHint": false,
+        "destructiveHint": false
       },
       "execution": {
         "taskSupport": "forbidden"
@@ -2634,6 +2657,10 @@
                 "hole_mm"
               ]
             }
+          },
+          "keep_routed": {
+            "description": "route only what is still open: tracks and vias already on the board are marked protected so the router leaves them as they are (default false). Not with slot_retry (its retry clears all routing). Not yet proven live: DRC cannot show duplicated tracks, so compare the track count (export_only wires) before and after",
+            "type": "boolean"
           },
           "slot_fence_mm": {
             "description": "size of each slot_retry fence, default 0.6 mm; a spot the DRC names again in the second retry gets a fence 1.5 times bigger (at most 2 mm)",

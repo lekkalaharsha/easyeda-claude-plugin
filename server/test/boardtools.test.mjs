@@ -52,6 +52,9 @@ assert.deepEqual(tp.missing.filter(x => x.priority === 1).map(x => x.net).sort()
 assert.ok(tp.missing.some(x => x.net === 'SDA' && x.priority === 2));
 const withTp = testPointPlan({ nets: [{ net: 'GND', pins: ['TP1-1', 'U1-1'] }] }, [{ designator: 'TP1', name: 'TestPoint' }]);
 assert.equal(withTp.missing.length, 0); assert.deepEqual(withTp.existing, ['TP1']);
+// the placed Keystone 5019 is known by its LCSC number whatever its name and designator (second run must not place again)
+const keystone = testPointPlan({ nets: [{ net: 'GND', pins: ['X7-1', 'U1-1'] }] }, [{ designator: 'X7', name: '5019', supplierId: 'C238131' }]);
+assert.equal(keystone.missing.length, 0); assert.deepEqual(keystone.existing, ['X7']);
 
 // requirements
 const req = checkRequirements({ rails: [{ net: 'VBUS', volts: 5 }, { net: '+3V3', volts: 3.3 }, { net: '1V8' }], interfaces: ['USB-C', 'I2C', 'SWD', 'Ethernet'], mcu: 'ESP32-C3', parts: [{ lcsc: 'C15850', count: 2 }], max_parts: 5, board: { max_w_mm: 30, max_h_mm: 50, layers: 2 }, colour: 'red' },

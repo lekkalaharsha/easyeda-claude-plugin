@@ -1,6 +1,6 @@
 // Offline board tools (no EasyEDA calls): KiCad netlist reader, board manifest, test-point plan, requirements check, BOM page and
 // BOM compare. Every function takes the netlist + part list shape the review engine uses ({nets:[{net,pins}]}, [{designator,...}]).
-import { bringupPlan, isRail, railVoltage } from './engine.js';
+import { TEST_POINT_LCSC, bringupPlan, isRail, railVoltage } from './engine.js';
 
 const partOf = p => String(p).split(' ')[0].replace(/-[^-]+$/, '');
 const pinOf = p => String(p).split(' ')[0].split('-').pop();
@@ -111,7 +111,7 @@ const KEY_SIGNALS = [
 ];
 /** Nets that should have a test point and do not: every rail and ground, plus key signals. Placement is left to the user. */
 export function testPointPlan(netlist, parts) {
-  const ref = new Set(parts.filter(p => /^TP\d/i.test(p.designator) || /TEST[-_ ]?POINT|TESTPOINT/i.test(p.name ?? '')).map(p => p.designator));
+  const ref = new Set(parts.filter(p => /^TP\d/i.test(p.designator) || /TEST[-_ ]?POINT|TESTPOINT/i.test(p.name ?? '') || TEST_POINT_LCSC.has(String(p.supplierId ?? '').toUpperCase())).map(p => p.designator));
   const hasTp = n => (n.pins ?? []).some(p => ref.has(partOf(p)));
   const out = [];
   for (const n of netlist.nets ?? []) {

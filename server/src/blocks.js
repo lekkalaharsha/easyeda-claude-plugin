@@ -79,7 +79,7 @@ export const BLOCKS = {
 			'C_IN.1': '$VIN', 'C_IN.2': '$GND', 'C_OUT.1': '$VOUT', 'C_OUT.2': '$GND',
 		},
 	},
-	// The three blocks below: parts and pin numbers read from the EasyEDA library symbols on 2026-12-06 (easyeda_verify_parts pins);
+	// The blocks below (to esp32_wroom_min): parts and pin numbers read from the EasyEDA library symbols on 2026-12-06 (easyeda_verify_parts pins);
 	// not yet placed and checked on a board.
 	reverse_polarity_pfet: {
 		description: 'Reverse-polarity protection with an AO3401A P-MOSFET on the supply line (about 50 mohm, 4 A part): drain to the input, source to the protected output, gate to GND through 10k. Inputs up to 12 V only (gate-source limit of the part).',
@@ -107,6 +107,53 @@ export const BLOCKS = {
 			'U.16': '$3V3', 'U.4': '$3V3', 'U.1': '$GND', 'U.5': '$USB_DP', 'U.6': '$USB_DM', 'U.2': '$TXD', 'U.3': '$RXD',
 			'C_VCC.1': '$3V3', 'C_VCC.2': '$GND',
 		},
+	},
+	rs485_sp3485: {
+		description: 'SP3485 RS-485 half-duplex transceiver at 3.3 V: RO to MCU RX, DI to MCU TX, DE and RE# joined on one DIR pin (high = transmit), 100 nF on VCC. No 120 ohm termination or bias resistors: add them only at the ends of the bus.',
+		ports: ['$3V3', '$GND', '$RX', '$TX', '$DIR', '$A', '$B'],
+		parts: [
+			{ tag: 'U', lcsc: 'C8963', dx: 0, dy: 0 },
+			{ tag: 'C_VCC', lcsc: 'C14663', dx: 160, dy: 90 },
+		],
+		nets: { 'U.8': '$3V3', 'U.5': '$GND', 'U.1': '$RX', 'U.4': '$TX', 'U.2': '$DIR', 'U.3': '$DIR', 'U.6': '$A', 'U.7': '$B', 'C_VCC.1': '$3V3', 'C_VCC.2': '$GND' },
+	},
+	can_tja1051: {
+		description: 'TJA1051T/3 CAN FD transceiver (5 Mbit/s): VCC 5 V, VIO at the MCU voltage (3.3 V) so TXD/RXD are 3.3 V levels, S to GND (normal mode), 100 nF on VCC and on VIO. No 120 ohm termination: add it only at the ends of the bus.',
+		ports: ['$5V', '$3V3', '$GND', '$CAN_TX', '$CAN_RX', '$CANH', '$CANL'],
+		parts: [
+			{ tag: 'U', lcsc: 'C1850231', dx: 0, dy: 0 },
+			{ tag: 'C_VCC', lcsc: 'C14663', dx: -160, dy: 90 },
+			{ tag: 'C_VIO', lcsc: 'C14663', dx: 160, dy: 90 },
+		],
+		nets: {
+			'U.3': '$5V', 'U.5': '$3V3', 'U.2': '$GND', 'U.8': '$GND', 'U.1': '$CAN_TX', 'U.4': '$CAN_RX', 'U.7': '$CANH', 'U.6': '$CANL',
+			'C_VCC.1': '$5V', 'C_VCC.2': '$GND', 'C_VIO.1': '$3V3', 'C_VIO.2': '$GND',
+		},
+	},
+	microsd_spi: {
+		description: 'microSD socket (TF-01A, push-push) wired for SPI: CS, MOSI (CMD), SCK, MISO (DAT0); 10k pull-ups to 3.3 V on CS, DAT0, DAT1 and DAT2; 100 nF and 10 uF on VDD. CD is the card-detect switch, exposed as a port: check its polarity in the socket datasheet.',
+		ports: ['$3V3', '$GND', '$SD_CS', '$MOSI', '$SCK', '$MISO', '$SD_CD'],
+		parts: [
+			{ tag: 'J', lcsc: 'C91145', dx: 0, dy: 0 },
+			{ tag: 'R_CS', lcsc: 'C25804', dx: -220, dy: 60 },
+			{ tag: 'R_D0', lcsc: 'C25804', dx: -220, dy: 130 },
+			{ tag: 'R_D1', lcsc: 'C25804', dx: -300, dy: 60 },
+			{ tag: 'R_D2', lcsc: 'C25804', dx: -300, dy: 130 },
+			{ tag: 'C_DEC', lcsc: 'C14663', dx: 220, dy: 90 },
+			{ tag: 'C_BULK', lcsc: 'C19702', dx: 300, dy: 90 },
+		],
+		nets: {
+			'J.4': '$3V3', 'J.6': '$GND', 'J.10': '$GND', 'J.11': '$GND', 'J.12': '$GND', 'J.13': '$GND',
+			'J.2': '$SD_CS', 'J.3': '$MOSI', 'J.5': '$SCK', 'J.7': '$MISO', 'J.8': 'SD_DAT1', 'J.1': 'SD_DAT2', 'J.9': '$SD_CD',
+			'R_CS.1': '$3V3', 'R_CS.2': '$SD_CS', 'R_D0.1': '$3V3', 'R_D0.2': '$MISO', 'R_D1.1': '$3V3', 'R_D1.2': 'SD_DAT1', 'R_D2.1': '$3V3', 'R_D2.2': 'SD_DAT2',
+			'C_DEC.1': '$3V3', 'C_DEC.2': '$GND', 'C_BULK.1': '$3V3', 'C_BULK.2': '$GND',
+		},
+	},
+	swd_header_5p: {
+		description: '5-pin 2.54 mm SWD header: 1 3.3 V (target voltage sense for the probe), 2 SWDIO, 3 SWCLK, 4 GND, 5 NRST. Match the order to your probe cable.',
+		ports: ['$3V3', '$SWDIO', '$SWCLK', '$GND', '$NRST'],
+		parts: [{ tag: 'J', lcsc: 'C492404', dx: 0, dy: 0 }],
+		nets: { 'J.1': '$3V3', 'J.2': '$SWDIO', 'J.3': '$SWCLK', 'J.4': '$GND', 'J.5': '$NRST' },
 	},
 	esp32_wroom_min: {
 		description: 'ESP32-WROOM-32 minimum system: 10k+1uF EN reset with RESET button, 10k IO0 with BOOT button, 10 uF + 100 nF decoupling, 4-pin UART header (TXD0, RXD0, 3V3, GND). I2C on IO21/IO22.',

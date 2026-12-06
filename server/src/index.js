@@ -17,7 +17,7 @@ import { planPlacement } from './place.js';
 import { readEnet, unconnectedFindings } from './enet.js';
 import { boardManifest, bomCompare, bomHtml, bomLines, checkRequirements, readKicadNet, testPointPlan } from './boardtools.js';
 import { statSync } from 'node:fs';
-import { addPlanes, cancelRouter, describeDsn, fitClearance, keepFromEdge, keepFromHoles, routerCommand, routerStatus, runRouter, selectHoleKeepouts } from './freeroute.js';
+import { addPlanes, cancelRouter, describeDsn, protectWiring, fitClearance, keepFromEdge, keepFromHoles, routerCommand, routerStatus, runRouter, selectHoleKeepouts } from './freeroute.js';
 import { checkPinout, findDiffPairs, judgeDecoupling, judgeDiffPairs, judgeLayoutIntegrity, netReport } from './advanced.js';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
@@ -92,7 +92,10 @@ const reject = (ws, reason) => {
 
 // Origin filter (defence in depth, the pairing above is the real check): rejects ordinary http(s) websites.
 // `https://client` is the EasyEDA Pro desktop app's origin (seen live 2026-11-28); web app is *.easyeda.com / *.lceda.cn.
-const isAllowedOrigin = o => !o || !/^https?:/i.test(o) || o === 'https://client' || /^https:\/\/([\w-]+\.)*(easyeda\.com|lceda\.cn)$/i.test(o);
+// F-05: the desktop client sent https://client on all 61 accepted connections in the bridge log (2026-12-01 to 12-06). The web app's
+// origin was never seen, so only its known hosts are allowed, not every subdomain (a user-content subdomain must not pass).
+const WEB_ORIGINS = new Set(['https://pro.easyeda.com', 'https://easyeda.com', 'https://www.easyeda.com', 'https://pro.lceda.cn', 'https://lceda.cn', 'https://www.lceda.cn']);
+export const isAllowedOrigin = o => !o || !/^https?:/i.test(o) || o === 'https://client' || WEB_ORIGINS.has(String(o).toLowerCase());
 
 function listen(i = 0) {
   PORT = PORTS[i];
@@ -841,11 +844,27 @@ server.registerTool('easyeda_board_manifest', {
 });
 
 server.registerTool('easyeda_test_points', {
-  description: 'Read-only: which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Returns the list and a placement suggestion; it places nothing.',
-  annotations: { readOnlyHint: true },
-}, async () => {
-  try { const { netlist, parts } = await netsAndParts(); return text(JSON.stringify(testPointPlan(netlist, parts))); }
-  catch (e) { return { ...text(e.message), isError: true }; }
+  description: 'Which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Without place it only lists them. With place {x, y} it puts a Keystone 5019 SMD test point (LCSC C238131, pin read from the library) on each listed net (priority 1 only unless all: true), in a column on the open schematic page starting at x, y, each wired by a stub and label. Import the changes to the PCB afterwards.',
+  inputSchema: {
+    place: z.object({ x: z.number(), y: z.number() }).optional().describe('schematic position of the first test point (column grows downward, 40 units apart)'),
+    all: z.boolean().optional().describe('with place: also the key signals (priority 2), not only rails and ground'),
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false },
+}, async ({ place, all = false }) => {
+  try {
+    const { netlist, parts } = await netsAndParts();
+    const plan = testPointPlan(netlist, parts);
+    if (!place) return text(JSON.stringify(plan));
+    const want = plan.missing.filter(m => all || m.priority === 1).slice(0, 40);
+    if (!want.length) return text(JSON.stringify({ ...plan, placed: 0, note: 'every listed net already has a test point' }));
+    const tp = { parts: want.map((m, i) => ({ tag: `TP${i + 1}`, lcsc: 'C238131', x: place.x, y: place.y + i * 40, rotation: 0 })), connections: want.map((m, i) => ({ tag: `TP${i + 1}`, pin: '1', net: m.net })) };
+    const off = offSheetParts(tp);
+    if (off.length) throw new Error(`nothing was placed: ${off.length} test point(s) would land off the sheet (the column is ${want.length * 40} units tall); choose another x, y`);
+    invalidateDrc();
+    markSchDirty();
+    const result = await call('place_parts', tp, LONG_MS);
+    return text(JSON.stringify({ placed: want.length, nets: want.map(m => m.net), result, next: 'easyeda_schematic_save, then easyeda_pcb_import_changes and place the test points on the PCB' }));
+  } catch (e) { return { ...text(e.message), isError: true }; }
 });
 
 server.registerTool('easyeda_requirements_check', {
@@ -1138,10 +1157,12 @@ server.registerTool('easyeda_open_document', {
 // Advanced routing (multi-layer, dense) with FreeRouting: checkpoint -> DSN -> router -> SES import -> fill -> DRC.
 server.registerTool('easyeda_pcb_freeroute', {
   description: "Route the PCB with FreeRouting, an external program the user installs (use for 4+ layers or dense boards, where EasyEDA's router stalls). Saves a PCB checkpoint, exports DSN, routes, imports the session, rebuilds pours and judges by DRC. Needs extension 0.33.0 and FREEROUTING_JAR. Can take many minutes.",
-  inputSchema: { export_only: z.boolean().optional().describe('only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board'), holes: z.array(z.object({ x_mm: z.number(), y_mm: z.number(), hole_mm: z.number().min(0.2).max(10) })).max(40).optional().describe('holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC "Slot Region" errors of a first route'), slot_fence_mm: z.number().min(0.3).max(2).optional().describe('size of each slot_retry fence, default 0.6 mm; a spot the DRC names again in the second retry gets a fence 1.5 times bigger (at most 2 mm)'), slot_retry: z.boolean().optional().describe('default false. When the finished route leaves "Slot Region" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool'), auto_keepouts: z.boolean().optional().describe('default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off'), optimize: z.boolean().optional().describe('default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides'), threads: z.number().int().min(1).max(64).optional(), edge_mm: z.number().min(0.1).max(2).optional().describe('keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge'), planes: z.record(z.string(), z.string()).optional().describe('inner copper areas as layer -> net, e.g. {"Inner1":"GND","Inner2":"3V3"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer'), passes: z.number().int().min(1).max(500).optional().describe('router passes, default 60'), minutes: z.number().int().min(1).max(60).optional().describe('time limit, default 20') },
+  inputSchema: { export_only: z.boolean().optional().describe('only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board'), holes: z.array(z.object({ x_mm: z.number(), y_mm: z.number(), hole_mm: z.number().min(0.2).max(10) })).max(40).optional().describe('holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC "Slot Region" errors of a first route'), keep_routed: z.boolean().optional().describe('route only what is still open: tracks and vias already on the board are marked protected so the router leaves them as they are (default false). Not with slot_retry (its retry clears all routing). Not yet proven live: DRC cannot show duplicated tracks, so compare the track count (export_only wires) before and after'), slot_fence_mm: z.number().min(0.3).max(2).optional().describe('size of each slot_retry fence, default 0.6 mm; a spot the DRC names again in the second retry gets a fence 1.5 times bigger (at most 2 mm)'), slot_retry: z.boolean().optional().describe('default false. When the finished route leaves "Slot Region" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool'), auto_keepouts: z.boolean().optional().describe('default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off'), optimize: z.boolean().optional().describe('default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides'), threads: z.number().int().min(1).max(64).optional(), edge_mm: z.number().min(0.1).max(2).optional().describe('keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge'), planes: z.record(z.string(), z.string()).optional().describe('inner copper areas as layer -> net, e.g. {"Inner1":"GND","Inner2":"3V3"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer'), passes: z.number().int().min(1).max(500).optional().describe('router passes, default 60'), minutes: z.number().int().min(1).max(60).optional().describe('time limit, default 20') },
   annotations: { destructiveHint: true },
-}, async ({ export_only = false, planes, edge_mm, holes, slot_retry = false, slot_fence_mm = 0.6, auto_keepouts = true, optimize, threads, passes = 60, minutes = 20 }) => {
+}, async ({ export_only = false, planes, edge_mm, holes, keep_routed = false, slot_retry = false, slot_fence_mm = 0.6, auto_keepouts = true, optimize, threads, passes = 60, minutes = 20 }) => {
   try {
+    // slot_retry clears ALL routing before its second route, which would throw away the tracks keep_routed is meant to keep
+    if (keep_routed && slot_retry) throw new Error('keep_routed and slot_retry cannot be used together: the slot retry clears all routing, including the tracks you asked to keep. Run one, then the other; nothing was changed');
     routerCommand(process.env, 'in', 'out', passes); // fail fast when not set up, before touching anything
     const { source, document } = await call('pcb_document_source', {}, CHECK_MS);
     mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
@@ -1161,8 +1182,10 @@ server.registerTool('easyeda_pcb_freeroute', {
       try { auto = selectHoleKeepouts((await call('pcb_hole_keepouts', {}, CHECK_MS)).holes); }
       catch (e) { autoNote = `slot keep-outs not read (${String(e.message).slice(0, 120)}); install extension 0.41.0 or pass holes by hand`; }
     }
-    const dsn = keepFromHoles(edge_mm ? keepFromEdge(fitted, edge_mm) : fitted, [...(holes ?? []), ...auto.keep], edge_mm ?? 0.3);
-    const keepouts = { fromUnnettedHoles: auto.keep.length, skippedNettedHoles: auto.skipped.length, ...(autoNote ? { note: autoNote } : {}) };
+    const shaped = keepFromHoles(edge_mm ? keepFromEdge(fitted, edge_mm) : fitted, [...(holes ?? []), ...auto.keep], edge_mm ?? 0.3);
+    const protectedWiring = keep_routed ? protectWiring(shaped) : { text: shaped, kept: 0 };
+    const dsn = protectedWiring.text;
+    const keepouts = { fromUnnettedHoles: auto.keep.length, skippedNettedHoles: auto.skipped.length, ...(keep_routed ? { keptRouted: protectedWiring.kept } : {}), ...(autoNote ? { note: autoNote } : {}) };
     writeFileSync(dsnFile, dsn, { mode: 0o600 });
     if (export_only) return text(JSON.stringify({ exported: `${base}.dsn`, ...describeDsn(dsn), keepouts, check: 'Inner plane layers should not be plain signal layers, wires should be 0 on an unrouted board, and the boundary should match the outline.' }));
     const ses = await runRouter(dsnFile, join(BACKUP_DIR, `${base}.ses`), passes, minutes * 60000, process.env, { optimize, threads });
@@ -1329,7 +1352,7 @@ server.registerTool('easyeda_bridge_status', { description: 'Check whether EasyE
   }
   if (!sock) {
     const last = lastRejection ? ` Last connection attempt was rejected (${lastRejection.reason}, ${lastRejection.at}).` : '';
-    const port = PORT !== PORTS[0] || PORT !== 52741 ? ` This session listens on port ${PORT} (the first port was taken by another session): in EasyEDA choose Claude > Choose Port and pick ${PORT}.` : '';
+    const port = PORT !== PORTS[0] || PORT !== 52741 ? ` This session listens on port ${PORT} (the first port was taken by another session): in EasyEDA choose Claude > Choose Port and pick ${PORT}.` : ' If you picked another port in EasyEDA (Claude > Choose Port) for a second session, set it back to 52741.';
     return text(`${OFFLINE} When EasyEDA asks for the pairing code, enter: ${PAIR_DISPLAY} (stored in ${PAIR_FILE}; delete that file and restart to get a new code).${port}${last}`);
   }
   // Report the extension build so a stale install is visible (builds before 0.5.8 answer ping without a version).

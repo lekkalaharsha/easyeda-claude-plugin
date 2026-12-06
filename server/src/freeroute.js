@@ -32,6 +32,36 @@ export function routerCommand(env, dsn, ses, passes, home = homedir(), opts = {}
 }
 
 /** What EasyEDA put in the DSN: check this before a first route (planes exported as signal layers, old wires). */
+/**
+ * C3: route only what is still open. Every wire and via already in the (wiring ...) section is marked (type protect), which the
+ * Specctra format defines as "the router may not change it"; FreeRouting then routes only the open connections around them.
+ * Returns {text, kept}: kept = number of wires and vias marked. A board with no wiring comes back unchanged.
+ */
+export function protectWiring(text) {
+  const start = text.search(/\(wiring\b/);
+  if (start < 0) return { text, kept: 0 };
+  let depth = 0, end = start;
+  for (; end < text.length; end++) { if (text[end] === '(') depth++; else if (text[end] === ')' && --depth === 0) break; }
+  let kept = 0;
+  // each top-level (wire ...) or (via ...) inside wiring: drop an existing (type x), then add (type protect) before its last ")"
+  const body = text.slice(start, end + 1);
+  let out = '', i = 0;
+  while (i < body.length) {
+    const m = /\((wire|via)\b/y; m.lastIndex = i;
+    if (i > 0 && m.test(body)) {
+      let d = 0, j = i;
+      for (; j < body.length; j++) { if (body[j] === '(') d++; else if (body[j] === ')' && --d === 0) break; }
+      const item = body.slice(i, j).replace(/\s*\(type\s+\w+\)/g, '');
+      out += `${item} (type protect))`;
+      kept++;
+      i = j + 1;
+      continue;
+    }
+    out += body[i++];
+  }
+  return { text: text.slice(0, start) + out + text.slice(end + 1), kept };
+}
+
 export function describeDsn(text) {
   const count = re => (text.match(re) ?? []).length;
   return {

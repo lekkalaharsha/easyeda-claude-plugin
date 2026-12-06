@@ -202,3 +202,64 @@ console.log('check settle and csv ok');
   assert.equal((await HANDLERS.switch_document({ kind: 'pcb' })).uuid, 'pcb-1', 'then back to the first board');
   console.log('board choice ok');
 }
+{
+  // B3 (F-35): a schematic part move is all or nothing. A fake page: C1 with two pins, a VCC power flag on a stub at pin 1.
+  const keep = { c: globalThis.eda.sch_PrimitiveComponent, w: globalThis.eda.sch_PrimitiveWire, f: globalThis.eda.sys_FileManager };
+  const world = () => {
+    const comps = [
+      { id: 'c1', type: 'part', des: 'C1', x: 100, y: 0, pins: [{ n: '1', name: '1', dx: 0, dy: 0 }, { n: '2', name: '2', dx: 20, dy: 0 }] },
+      { id: 'f1', type: 'netflag', name: 'VCC', x: 70, y: 0, pins: [{ n: '1', name: '1', dx: 0, dy: 0 }] },
+    ];
+    const wires = [{ id: 'w1', net: 'VCC', line: [100, 0, 70, 0] }];
+    return { comps, wires, source: 'PAGE-BEFORE', flagOk: true, restored: [] };
+  };
+  let W;
+  const pin = (c, p) => ({ getState_X: () => c.x + p.dx, getState_Y: () => c.y + p.dy, getState_PinNumber: () => p.n, getState_PinName: () => p.name });
+  const comp = c => ({ getState_ComponentType: () => c.type, getState_PrimitiveId: () => c.id, getState_Designator: () => c.des, getState_Name: () => c.name, getState_OtherProperty: () => (c.name ? { 'Global Net Name': c.name } : {}) });
+  let n = 0;
+  globalThis.eda.sch_PrimitiveComponent = {
+    getAll: async () => W.comps.map(comp),
+    getAllPinsByPrimitiveId: async id => W.comps.find(c => c.id === id)?.pins.map(p => pin(W.comps.find(c => c.id === id), p)),
+    delete: async ids => { W.comps = W.comps.filter(c => !ids.includes(c.id)); return true; },
+    modify: async (id, { x, y }) => { const c = W.comps.find(k => k.id === id); c.x = x; c.y = y; return true; },
+    createNetFlag: async (kind, name, x, y) => { if (!W.flagOk) return undefined; const c = { id: `f${++n}x`, type: 'netflag', name, x, y, pins: [{ n: '1', name: '1', dx: 0, dy: 0 }] }; W.comps.push(c); return comp(c); },
+    createNetPort: async (dir, name, x, y) => { const c = { id: `p${++n}x`, type: 'netport', name, x, y, pins: [{ n: '1', name: '1', dx: 0, dy: 0 }] }; W.comps.push(c); return comp(c); },
+  };
+  globalThis.eda.sch_PrimitiveWire = {
+    getAll: async () => W.wires.map(w => ({ getState_PrimitiveId: () => w.id, getState_Net: () => w.net, getState_Line: () => w.line })),
+    delete: async ids => { W.wires = W.wires.filter(w => !ids.includes(w.id)); return true; },
+    create: async line => { const w = { id: `w${++n}x`, net: '', line }; W.wires.push(w); return { getState_PrimitiveId: () => w.id }; },
+  };
+  globalThis.eda.sys_FileManager = {
+    getDocumentSource: async () => W.source,
+    setDocumentSource: async src => { W.restored.push(src); return true; },
+  };
+  W = world();
+  let r = await HANDLERS.move_parts({ moves: [{ part: 'C1', x: 300, y: 300 }] });
+  assert.equal(r.moved, 1, JSON.stringify(r));
+  assert.equal(r.results[0].atomic, true);
+  assert.deepEqual(r.results[0].reconnected.map(x => `${x.pin}:${x.net}:${x.ok}`), ['1:VCC:true']);
+  assert.ok(W.comps.some(c => c.type === 'netflag' && c.name === 'VCC' && c.x !== 70), 'a new VCC flag at the moved pin');
+  assert.equal(W.restored.length, 0, 'nothing put back on success');
+  // the label cannot be made again: the page is put back as it was
+  W = world(); W.flagOk = false;
+  r = await HANDLERS.move_parts({ moves: [{ part: 'C1', x: 300, y: 300 }] });
+  assert.equal(r.failed, 1);
+  assert.match(r.results[0].error, /could not be reconnected.*page was put back/);
+  assert.deepEqual(W.restored, ['PAGE-BEFORE'], 'the saved page source was written back');
+  // a pin wired straight to another part is refused before anything is deleted
+  W = world(); W.comps.push({ id: 'r1', type: 'part', des: 'R1', x: 40, y: 0, pins: [{ n: '1', name: '1', dx: 0, dy: 0 }] }); W.wires[0].line = [100, 0, 40, 0];
+  r = await HANDLERS.move_parts({ moves: [{ part: 'C1', x: 300, y: 300 }] });
+  assert.match(r.results[0].error, /wired directly to another part/);
+  assert.equal(W.wires.length, 1, 'nothing deleted');
+  // connect: a stub and a label per pin (ground flag, net port), a wrong pin named with the real ones, the rest still done
+  W = world(); W.comps = W.comps.filter(c => c.id === 'c1'); W.wires = [];
+  r = await HANDLERS.connect({ connections: [{ part: 'C1', pin: 2, net: 'GND' }, { part: 'C1', pin: 1, net: 'SDA' }, { part: 'C1', pin: 9, net: 'X' }] });
+  assert.equal(r.connected, 2); assert.equal(r.failed, 1);
+  assert.match(r.results[2].error, /pin "9" not found. Pins: 1:1, 2:2/);
+  assert.ok(W.comps.some(c => c.type === 'netflag' && c.name === 'GND'), 'ground flag');
+  assert.ok(W.comps.some(c => c.type === 'netport' && c.name === 'SDA'), 'net port for a signal');
+  assert.equal(W.wires.length, 2, 'one stub per connected pin');
+  Object.assign(globalThis.eda, { sch_PrimitiveComponent: keep.c, sch_PrimitiveWire: keep.w, sys_FileManager: keep.f });
+  console.log('atomic move ok');
+}

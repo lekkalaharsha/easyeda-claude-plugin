@@ -13,6 +13,11 @@ Built and tested offline (unit tests, the fake EasyEDA bridge, the fake extensio
 - `easyeda_pcb_freeroute` `slot_fence_mm`; a spot the DRC names again gets a 1.5x fence.
 - Blocks `reverse_polarity_pfet`, `qwiic_i2c`, `usb_uart_ch340c` (part pins read from the library; not placed live yet).
 - Part facts from `easyeda_verify_parts` are cached and served, marked cached, when EasyEDA does not answer.
+- More blocks with pins read from the library: `rs485_sp3485`, `can_tja1051`, `microsd_spi`, `swd_header_5p` (not placed live yet).
+- `easyeda_test_points` `place`: adds Keystone 5019 test points on rails and ground (or every listed net); placed ones are recognised by LCSC number.
+- `easyeda_pcb_freeroute` `keep_routed`: existing tracks and vias are marked protected so only open connections are routed; refused together with `slot_retry`.
+- Design check: one supply written two ways ("+3V3" and "3V3", "3.3V" and "3V3") is flagged.
+- Origin rule: the desktop app's `https://client` plus six known EasyEDA web hosts, no longer any subdomain. The web app's origin has never been seen, so web-app users could be refused: report it if so.
 - Extension 0.47.0: a second Claude session listens on the next free port (52741-52744) and bridge status names it, Claude > Choose Port picks it in EasyEDA; `easyeda_open_document` `board` chooses a board in a multi-board project; schematic part moves are all-or-nothing; labels on neighbouring pins no longer stack.
 
 Live checklist for this release: A1-A11 of TASK.md, then: second session port, board choice, a part move that fails halfway, USB-C block labels, fix_drc on a board with errors, the three new blocks, requirements check, BOM page, manifest, test points.

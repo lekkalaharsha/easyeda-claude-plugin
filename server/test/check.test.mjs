@@ -73,4 +73,15 @@ console.log('slot points ok');
   assert.deepEqual(netsToReroute([], []).nets, []);
   console.log('nets to reroute ok');
 }
+{
+  // #92: one supply spelled two ways on two pages
+  const two = (a, b) => designCheck({ nets: [{ net: a, pins: ['U1-1', 'C1-1'] }, { net: b, pins: ['U2-1', 'C2-1'] }] }).findings.filter(f => f.rule === 'same rail, two names');
+  assert.equal(two('+3V3', '3V3').length, 1);
+  assert.equal(two('3.3V', '3V3').length, 1);
+  assert.equal(two('5V', '5.0V').length, 1);
+  assert.equal(two('3V3', '3V3_A').length, 0, 'a suffixed rail is a different rail');
+  assert.equal(two('5V', '3V3').length, 0);
+  assert.equal(two('BATT+', 'BATT-').length, 0);
+  console.log('rail names ok');
+}
 

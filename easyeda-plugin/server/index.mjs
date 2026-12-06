@@ -40631,7 +40631,7 @@ var BLOCKS = {
       "C_OUT.2": "$GND"
     }
   },
-  // The three blocks below: parts and pin numbers read from the EasyEDA library symbols on 2026-12-06 (easyeda_verify_parts pins);
+  // The blocks below (to esp32_wroom_min): parts and pin numbers read from the EasyEDA library symbols on 2026-12-06 (easyeda_verify_parts pins);
   // not yet placed and checked on a board.
   reverse_polarity_pfet: {
     description: "Reverse-polarity protection with an AO3401A P-MOSFET on the supply line (about 50 mohm, 4 A part): drain to the input, source to the protected output, gate to GND through 10k. Inputs up to 12 V only (gate-source limit of the part).",
@@ -40666,6 +40666,84 @@ var BLOCKS = {
       "C_VCC.1": "$3V3",
       "C_VCC.2": "$GND"
     }
+  },
+  rs485_sp3485: {
+    description: "SP3485 RS-485 half-duplex transceiver at 3.3 V: RO to MCU RX, DI to MCU TX, DE and RE# joined on one DIR pin (high = transmit), 100 nF on VCC. No 120 ohm termination or bias resistors: add them only at the ends of the bus.",
+    ports: ["$3V3", "$GND", "$RX", "$TX", "$DIR", "$A", "$B"],
+    parts: [
+      { tag: "U", lcsc: "C8963", dx: 0, dy: 0 },
+      { tag: "C_VCC", lcsc: "C14663", dx: 160, dy: 90 }
+    ],
+    nets: { "U.8": "$3V3", "U.5": "$GND", "U.1": "$RX", "U.4": "$TX", "U.2": "$DIR", "U.3": "$DIR", "U.6": "$A", "U.7": "$B", "C_VCC.1": "$3V3", "C_VCC.2": "$GND" }
+  },
+  can_tja1051: {
+    description: "TJA1051T/3 CAN FD transceiver (5 Mbit/s): VCC 5 V, VIO at the MCU voltage (3.3 V) so TXD/RXD are 3.3 V levels, S to GND (normal mode), 100 nF on VCC and on VIO. No 120 ohm termination: add it only at the ends of the bus.",
+    ports: ["$5V", "$3V3", "$GND", "$CAN_TX", "$CAN_RX", "$CANH", "$CANL"],
+    parts: [
+      { tag: "U", lcsc: "C1850231", dx: 0, dy: 0 },
+      { tag: "C_VCC", lcsc: "C14663", dx: -160, dy: 90 },
+      { tag: "C_VIO", lcsc: "C14663", dx: 160, dy: 90 }
+    ],
+    nets: {
+      "U.3": "$5V",
+      "U.5": "$3V3",
+      "U.2": "$GND",
+      "U.8": "$GND",
+      "U.1": "$CAN_TX",
+      "U.4": "$CAN_RX",
+      "U.7": "$CANH",
+      "U.6": "$CANL",
+      "C_VCC.1": "$5V",
+      "C_VCC.2": "$GND",
+      "C_VIO.1": "$3V3",
+      "C_VIO.2": "$GND"
+    }
+  },
+  microsd_spi: {
+    description: "microSD socket (TF-01A, push-push) wired for SPI: CS, MOSI (CMD), SCK, MISO (DAT0); 10k pull-ups to 3.3 V on CS, DAT0, DAT1 and DAT2; 100 nF and 10 uF on VDD. CD is the card-detect switch, exposed as a port: check its polarity in the socket datasheet.",
+    ports: ["$3V3", "$GND", "$SD_CS", "$MOSI", "$SCK", "$MISO", "$SD_CD"],
+    parts: [
+      { tag: "J", lcsc: "C91145", dx: 0, dy: 0 },
+      { tag: "R_CS", lcsc: "C25804", dx: -220, dy: 60 },
+      { tag: "R_D0", lcsc: "C25804", dx: -220, dy: 130 },
+      { tag: "R_D1", lcsc: "C25804", dx: -300, dy: 60 },
+      { tag: "R_D2", lcsc: "C25804", dx: -300, dy: 130 },
+      { tag: "C_DEC", lcsc: "C14663", dx: 220, dy: 90 },
+      { tag: "C_BULK", lcsc: "C19702", dx: 300, dy: 90 }
+    ],
+    nets: {
+      "J.4": "$3V3",
+      "J.6": "$GND",
+      "J.10": "$GND",
+      "J.11": "$GND",
+      "J.12": "$GND",
+      "J.13": "$GND",
+      "J.2": "$SD_CS",
+      "J.3": "$MOSI",
+      "J.5": "$SCK",
+      "J.7": "$MISO",
+      "J.8": "SD_DAT1",
+      "J.1": "SD_DAT2",
+      "J.9": "$SD_CD",
+      "R_CS.1": "$3V3",
+      "R_CS.2": "$SD_CS",
+      "R_D0.1": "$3V3",
+      "R_D0.2": "$MISO",
+      "R_D1.1": "$3V3",
+      "R_D1.2": "SD_DAT1",
+      "R_D2.1": "$3V3",
+      "R_D2.2": "SD_DAT2",
+      "C_DEC.1": "$3V3",
+      "C_DEC.2": "$GND",
+      "C_BULK.1": "$3V3",
+      "C_BULK.2": "$GND"
+    }
+  },
+  swd_header_5p: {
+    description: "5-pin 2.54 mm SWD header: 1 3.3 V (target voltage sense for the probe), 2 SWDIO, 3 SWCLK, 4 GND, 5 NRST. Match the order to your probe cable.",
+    ports: ["$3V3", "$SWDIO", "$SWCLK", "$GND", "$NRST"],
+    parts: [{ tag: "J", lcsc: "C492404", dx: 0, dy: 0 }],
+    nets: { "J.1": "$3V3", "J.2": "$SWDIO", "J.3": "$SWCLK", "J.4": "$GND", "J.5": "$NRST" }
   },
   esp32_wroom_min: {
     description: "ESP32-WROOM-32 minimum system: 10k+1uF EN reset with RESET button, 10k IO0 with BOOT button, 10 uF + 100 nF decoupling, 4-pin UART header (TXD0, RXD0, 3V3, GND). I2C on IO21/IO22.",
@@ -40937,6 +41015,13 @@ function designCheck(r, { allowOpen = [] } = {}) {
     if (names.length > 1)
       findings.push({ severity: "error", rule: "near-duplicate net names", nets: names, fix: `Rename to one spelling; "${names.join('" and "')}" are separate nets now.` });
   }
+  const rail = (s) => norm(String(s).replace(/^\+/, "").replace(/(\d+)\.(\d+)V/i, "$1V$2")).replace(/(\d+)V0$/, "$1V");
+  const byRail = /* @__PURE__ */ new Map();
+  for (const n of r.nets) if (/\dV|V\d/i.test(n.net)) byRail.set(rail(n.net), [...byRail.get(rail(n.net)) ?? [], n.net]);
+  for (const names of byRail.values()) {
+    if (names.length > 1 && new Set(names.map(norm)).size > 1)
+      findings.push({ severity: "warning", rule: "same rail, two names", nets: names, fix: `"${names.join('" and "')}" look like one supply written two ways, but they are separate nets: use one name (or join them on purpose).` });
+  }
   const unconnected = (r.unconnected ?? []).filter((p) => !open2.test(p));
   const byPart = /* @__PURE__ */ new Map();
   for (const p of unconnected) {
@@ -41101,6 +41186,7 @@ function ohms(v) {
   const m = String(v ?? "").match(/^\s*(\d+(?:\.\d+)?)\s*([kKM])?\s*(?:Ω|ohm|R)?\s*$/i);
   return m ? Math.round(Number(m[1]) * (m[2] ? m[2].toUpperCase() === "M" ? 1e6 : 1e3 : 1)) : void 0;
 }
+var TEST_POINT_LCSC = /* @__PURE__ */ new Set(["C238131", "C5199798"]);
 var RES = ["R", "RN", "RP"];
 var REG_RE = /AMS1117|LD1117|NCP1117|LM1117|AP2112|LDO|XC6206|ME6211|RT9013|TLV7\d+|LP5907|MCP170\d|HT73\d+|MIC52\d+|TPS[567]\w+|MP[12]\d{3}|SY80\w+|LM2596|TP4056|BQ2[45]\w+|buck|boost|DC-?DC/i;
 var IN_PIN = /^(?:VIN\d*|IN|VI)$/i;
@@ -41531,7 +41617,7 @@ function bringupPlan(netlist, parts) {
   const d = indexDesign(netlist, parts);
   const gnd = d.nets.find((n) => isGround(n.net))?.net ?? "GND";
   const sources = [...d.info.values()].filter((p) => ["U", "IC"].includes(p.kind) && isRegulator(d, p));
-  const hasTestPoint = (net) => d.partsOn(net, ["TP"]).length > 0 || [...d.byNet.get(net)?.parts ?? []].some((x) => /TESTPOINT|TEST[-_ ]?POINT/i.test(d.text(x)));
+  const hasTestPoint = (net) => d.partsOn(net, ["TP"]).length > 0 || [...d.byNet.get(net)?.parts ?? []].some((x) => /TESTPOINT|TEST[-_ ]?POINT/i.test(d.text(x)) || TEST_POINT_LCSC.has(String(d.info.get(x)?.supplierId ?? "").toUpperCase()));
   const rails = d.nets.filter((n) => d.isRail(n.net)).map((n) => {
     const v = railVoltage(n.net);
     const loads = [...d.byNet.get(n.net).parts].filter((x) => d.kindOf(x) === "U");
@@ -42640,7 +42726,7 @@ var KEY_SIGNALS = [
   [/(^|_)FB\d*$/i, "regulator feedback"]
 ];
 function testPointPlan(netlist, parts) {
-  const ref = new Set(parts.filter((p) => /^TP\d/i.test(p.designator) || /TEST[-_ ]?POINT|TESTPOINT/i.test(p.name ?? "")).map((p) => p.designator));
+  const ref = new Set(parts.filter((p) => /^TP\d/i.test(p.designator) || /TEST[-_ ]?POINT|TESTPOINT/i.test(p.name ?? "") || TEST_POINT_LCSC.has(String(p.supplierId ?? "").toUpperCase())).map((p) => p.designator));
   const hasTp = (n) => (n.pins ?? []).some((p) => ref.has(partOf2(p)));
   const out = [];
   for (const n of netlist.nets ?? []) {
@@ -42797,6 +42883,36 @@ function routerCommand(env, dsn, ses, passes, home = homedir2(), opts = {}) {
   if (opts.optimize === false) args.push("--router.optimizer.enabled=false");
   if (Number.isInteger(opts.threads) && opts.threads > 0) args.push("-mt", String(opts.threads));
   return /\.m?js$/i.test(jar) ? [process.execPath, [jar, ...args]] : [env.FREEROUTING_JAVA || local.java || "java", ["-jar", jar, ...args]];
+}
+function protectWiring(text2) {
+  const start = text2.search(/\(wiring\b/);
+  if (start < 0) return { text: text2, kept: 0 };
+  let depth = 0, end = start;
+  for (; end < text2.length; end++) {
+    if (text2[end] === "(") depth++;
+    else if (text2[end] === ")" && --depth === 0) break;
+  }
+  let kept = 0;
+  const body = text2.slice(start, end + 1);
+  let out = "", i = 0;
+  while (i < body.length) {
+    const m = /\((wire|via)\b/y;
+    m.lastIndex = i;
+    if (i > 0 && m.test(body)) {
+      let d = 0, j = i;
+      for (; j < body.length; j++) {
+        if (body[j] === "(") d++;
+        else if (body[j] === ")" && --d === 0) break;
+      }
+      const item = body.slice(i, j).replace(/\s*\(type\s+\w+\)/g, "");
+      out += `${item} (type protect))`;
+      kept++;
+      i = j + 1;
+      continue;
+    }
+    out += body[i++];
+  }
+  return { text: text2.slice(0, start) + out + text2.slice(end + 1), kept };
 }
 function describeDsn(text2) {
   const count = (re) => (text2.match(re) ?? []).length;
@@ -43184,7 +43300,8 @@ var reject = (ws, reason) => {
   }
   ws.close(4401, reason.slice(0, 120));
 };
-var isAllowedOrigin = (o) => !o || !/^https?:/i.test(o) || o === "https://client" || /^https:\/\/([\w-]+\.)*(easyeda\.com|lceda\.cn)$/i.test(o);
+var WEB_ORIGINS = /* @__PURE__ */ new Set(["https://pro.easyeda.com", "https://easyeda.com", "https://www.easyeda.com", "https://pro.lceda.cn", "https://lceda.cn", "https://www.lceda.cn"]);
+var isAllowedOrigin = (o) => !o || !/^https?:/i.test(o) || o === "https://client" || WEB_ORIGINS.has(String(o).toLowerCase());
 function listen(i = 0) {
   PORT = PORTS[i];
   const wss = new import_websocket_server.default({ host: "127.0.0.1", port: PORT });
@@ -43990,12 +44107,26 @@ server.registerTool("easyeda_board_manifest", {
   }
 });
 server.registerTool("easyeda_test_points", {
-  description: "Read-only: which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Returns the list and a placement suggestion; it places nothing.",
-  annotations: { readOnlyHint: true }
-}, async () => {
+  description: "Which nets have no test point and should: every power rail and ground first, then reset/enable, SWD, UART, I2C, boot, switch-node and feedback nets. Without place it only lists them. With place {x, y} it puts a Keystone 5019 SMD test point (LCSC C238131, pin read from the library) on each listed net (priority 1 only unless all: true), in a column on the open schematic page starting at x, y, each wired by a stub and label. Import the changes to the PCB afterwards.",
+  inputSchema: {
+    place: external_exports.object({ x: external_exports.number(), y: external_exports.number() }).optional().describe("schematic position of the first test point (column grows downward, 40 units apart)"),
+    all: external_exports.boolean().optional().describe("with place: also the key signals (priority 2), not only rails and ground")
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false }
+}, async ({ place, all = false }) => {
   try {
     const { netlist, parts } = await netsAndParts();
-    return text(JSON.stringify(testPointPlan(netlist, parts)));
+    const plan = testPointPlan(netlist, parts);
+    if (!place) return text(JSON.stringify(plan));
+    const want = plan.missing.filter((m) => all || m.priority === 1).slice(0, 40);
+    if (!want.length) return text(JSON.stringify({ ...plan, placed: 0, note: "every listed net already has a test point" }));
+    const tp = { parts: want.map((m, i) => ({ tag: `TP${i + 1}`, lcsc: "C238131", x: place.x, y: place.y + i * 40, rotation: 0 })), connections: want.map((m, i) => ({ tag: `TP${i + 1}`, pin: "1", net: m.net })) };
+    const off = offSheetParts(tp);
+    if (off.length) throw new Error(`nothing was placed: ${off.length} test point(s) would land off the sheet (the column is ${want.length * 40} units tall); choose another x, y`);
+    invalidateDrc();
+    markSchDirty();
+    const result = await call("place_parts", tp, LONG_MS);
+    return text(JSON.stringify({ placed: want.length, nets: want.map((m) => m.net), result, next: "easyeda_schematic_save, then easyeda_pcb_import_changes and place the test points on the PCB" }));
   } catch (e) {
     return { ...text(e.message), isError: true };
   }
@@ -44306,10 +44437,11 @@ server.registerTool("easyeda_open_document", {
 });
 server.registerTool("easyeda_pcb_freeroute", {
   description: "Route the PCB with FreeRouting, an external program the user installs (use for 4+ layers or dense boards, where EasyEDA's router stalls). Saves a PCB checkpoint, exports DSN, routes, imports the session, rebuilds pours and judges by DRC. Needs extension 0.33.0 and FREEROUTING_JAR. Can take many minutes.",
-  inputSchema: { export_only: external_exports.boolean().optional().describe("only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board"), holes: external_exports.array(external_exports.object({ x_mm: external_exports.number(), y_mm: external_exports.number(), hole_mm: external_exports.number().min(0.2).max(10) })).max(40).optional().describe('holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC "Slot Region" errors of a first route'), slot_fence_mm: external_exports.number().min(0.3).max(2).optional().describe("size of each slot_retry fence, default 0.6 mm; a spot the DRC names again in the second retry gets a fence 1.5 times bigger (at most 2 mm)"), slot_retry: external_exports.boolean().optional().describe('default false. When the finished route leaves "Slot Region" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool'), auto_keepouts: external_exports.boolean().optional().describe("default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off"), optimize: external_exports.boolean().optional().describe("default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides"), threads: external_exports.number().int().min(1).max(64).optional(), edge_mm: external_exports.number().min(0.1).max(2).optional().describe("keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge"), planes: external_exports.record(external_exports.string(), external_exports.string()).optional().describe('inner copper areas as layer -> net, e.g. {"Inner1":"GND","Inner2":"3V3"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer'), passes: external_exports.number().int().min(1).max(500).optional().describe("router passes, default 60"), minutes: external_exports.number().int().min(1).max(60).optional().describe("time limit, default 20") },
+  inputSchema: { export_only: external_exports.boolean().optional().describe("only export the DSN and report its layers, boundary and wire counts; route nothing. Do this before the first route of a board"), holes: external_exports.array(external_exports.object({ x_mm: external_exports.number(), y_mm: external_exports.number(), hole_mm: external_exports.number().min(0.2).max(10) })).max(40).optional().describe('holes and slots the router file lacks (connector locating pegs), board mm, y negative downward: copper keeps 0.3 mm from their edge. Take them from the DRC "Slot Region" errors of a first route'), keep_routed: external_exports.boolean().optional().describe("route only what is still open: tracks and vias already on the board are marked protected so the router leaves them as they are (default false). Not with slot_retry (its retry clears all routing). Not yet proven live: DRC cannot show duplicated tracks, so compare the track count (export_only wires) before and after"), slot_fence_mm: external_exports.number().min(0.3).max(2).optional().describe("size of each slot_retry fence, default 0.6 mm; a spot the DRC names again in the second retry gets a fence 1.5 times bigger (at most 2 mm)"), slot_retry: external_exports.boolean().optional().describe('default false. When the finished route leaves "Slot Region" DRC errors (copper too close to a connector slot in a wired pad), clear ALL routing and route again up to twice with a keep-out at each place the DRC named (up to 3 router runs, each up to `minutes`; the result lists every route so a worse retry is visible). Hand-routed tracks are lost too (the checkpoint taken first restores them). Use on boards that were routed by this tool'), auto_keepouts: external_exports.boolean().optional().describe("default true. Read the drilled holes and slots of pads that carry no net (connector pegs, unused pins) and keep copper 0.3 mm from them, so no coordinates need guessing. Needs extension 0.41.0; holes in pads that do carry a net are never blocked and are reported as skipped. false turns it off"), optimize: external_exports.boolean().optional().describe("default true. false skips the tidy-up stage after the route is complete: about half the time, tracks less tidy (more bends); the DRC still decides"), threads: external_exports.number().int().min(1).max(64).optional(), edge_mm: external_exports.number().min(0.1).max(2).optional().describe("keep copper at least this far from the board outline, e.g. 0.3 (EasyEDA DRC wants 0.3 mm; the router file does not carry it). Do not use when pads sit closer than this to the edge"), planes: external_exports.record(external_exports.string(), external_exports.string()).optional().describe('inner copper areas as layer -> net, e.g. {"Inner1":"GND","Inner2":"3V3"}. Required on 4+ layers: EasyEDA exports them as routing layers. {} routes on every layer'), passes: external_exports.number().int().min(1).max(500).optional().describe("router passes, default 60"), minutes: external_exports.number().int().min(1).max(60).optional().describe("time limit, default 20") },
   annotations: { destructiveHint: true }
-}, async ({ export_only = false, planes, edge_mm, holes, slot_retry = false, slot_fence_mm = 0.6, auto_keepouts = true, optimize, threads, passes = 60, minutes = 20 }) => {
+}, async ({ export_only = false, planes, edge_mm, holes, keep_routed = false, slot_retry = false, slot_fence_mm = 0.6, auto_keepouts = true, optimize, threads, passes = 60, minutes = 20 }) => {
   try {
+    if (keep_routed && slot_retry) throw new Error("keep_routed and slot_retry cannot be used together: the slot retry clears all routing, including the tracks you asked to keep. Run one, then the other; nothing was changed");
     routerCommand(process.env, "in", "out", passes);
     const { source, document } = await call("pcb_document_source", {}, CHECK_MS);
     mkdirSync2(BACKUP_DIR, { recursive: true, mode: 448 });
@@ -44332,8 +44464,10 @@ server.registerTool("easyeda_pcb_freeroute", {
         autoNote = `slot keep-outs not read (${String(e.message).slice(0, 120)}); install extension 0.41.0 or pass holes by hand`;
       }
     }
-    const dsn = keepFromHoles(edge_mm ? keepFromEdge(fitted, edge_mm) : fitted, [...holes ?? [], ...auto.keep], edge_mm ?? 0.3);
-    const keepouts = { fromUnnettedHoles: auto.keep.length, skippedNettedHoles: auto.skipped.length, ...autoNote ? { note: autoNote } : {} };
+    const shaped = keepFromHoles(edge_mm ? keepFromEdge(fitted, edge_mm) : fitted, [...holes ?? [], ...auto.keep], edge_mm ?? 0.3);
+    const protectedWiring = keep_routed ? protectWiring(shaped) : { text: shaped, kept: 0 };
+    const dsn = protectedWiring.text;
+    const keepouts = { fromUnnettedHoles: auto.keep.length, skippedNettedHoles: auto.skipped.length, ...keep_routed ? { keptRouted: protectedWiring.kept } : {}, ...autoNote ? { note: autoNote } : {} };
     writeFileSync(dsnFile, dsn, { mode: 384 });
     if (export_only) return text(JSON.stringify({ exported: `${base}.dsn`, ...describeDsn(dsn), keepouts, check: "Inner plane layers should not be plain signal layers, wires should be 0 on an unrouted board, and the boundary should match the outline." }));
     const ses = await runRouter(dsnFile, join4(BACKUP_DIR, `${base}.ses`), passes, minutes * 6e4, process.env, { optimize, threads });
@@ -44502,7 +44636,7 @@ server.registerTool("easyeda_bridge_status", { description: "Check whether EasyE
   }
   if (!sock) {
     const last = lastRejection ? ` Last connection attempt was rejected (${lastRejection.reason}, ${lastRejection.at}).` : "";
-    const port = PORT !== PORTS[0] || PORT !== 52741 ? ` This session listens on port ${PORT} (the first port was taken by another session): in EasyEDA choose Claude > Choose Port and pick ${PORT}.` : "";
+    const port = PORT !== PORTS[0] || PORT !== 52741 ? ` This session listens on port ${PORT} (the first port was taken by another session): in EasyEDA choose Claude > Choose Port and pick ${PORT}.` : " If you picked another port in EasyEDA (Claude > Choose Port) for a second session, set it back to 52741.";
     return text(`${OFFLINE} When EasyEDA asks for the pairing code, enter: ${PAIR_DISPLAY} (stored in ${PAIR_FILE}; delete that file and restart to get a new code).${port}${last}`);
   }
   const ping = await call("ping", {}, 3e3).then((r) => r, (e) => ({ version: e.timedOut ? "not answering" : "older than 0.5.8" }));
@@ -44517,6 +44651,7 @@ await server.connect(new StdioServerTransport());
 export {
   BRIDGE_PORTS,
   call,
+  isAllowedOrigin,
   olderThan,
   readOnce,
   saveState

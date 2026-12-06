@@ -103,6 +103,9 @@ assert.ok(swo.knownIssues.some(i => /only SWO/.test(i)), 'SWO only is flagged');
     [{ designator: 'U5', name: 'HC-SR04' }, { designator: 'U1', name: 'ESP32-S3-WROOM-1' }, { designator: 'R9', name: '10k' }]);
   assert.equal(has(lvl([]), 'logic-level').length, 1, '5 V output into an ESP32');
   assert.equal(has(lvl(['R9-1 R-1 Passive']), 'logic-level').length, 0, 'a divider resistor on the net: assumed handled');
+  // bring-up counts a Keystone 5019 (by LCSC number) as a test point
+  const tpb = bringupPlan({ nets: [{ net: '3V3', pins: ['U1-1', 'X7-1'] }, { net: 'GND', pins: ['U1-2'] }] }, [{ designator: 'U1', name: 'AP2112K-3.3' }, { designator: 'X7', name: '5019', supplierId: 'C238131' }]);
+  assert.equal(tpb.rails.find(r => r.rail === '3V3').testPoint, true);
   console.log('review new rules ok');
 }
 // Empty input does not crash

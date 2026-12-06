@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addPlanes, describeDsn, fitClearance, keepFromEdge, keepFromHoles, routerCommand, selectHoleKeepouts } from '../src/freeroute.js';
+import { addPlanes, describeDsn, fitClearance, keepFromEdge, keepFromHoles, routerCommand, selectHoleKeepouts, protectWiring } from '../src/freeroute.js';
 const dsn = '(pcb x (structure (layer TopLayer (type signal)) (layer Inner1 (type power)) (boundary (path pcb 0 0 0 55 0)) (plane GND (polygon Inner1 0)) (keepout "" (circle TopLayer 1)))\n (wiring (wire (path TopLayer 10 0 0 1 1)) (wire (path TopLayer 10 0 0 1 1)) (via V 1 1)))';
 assert.deepEqual(describeDsn(dsn), { layers: [{ name: 'TopLayer', type: 'signal' }, { name: 'Inner1', type: 'power' }], boundary: '(boundary (path pcb 0 0 0 55 0)', planes: 1, keepouts: 1, wires: 2, vias: 1 });
 const empty = mkdtempSync(join(tmpdir(), 'fr-none-'));
@@ -134,3 +134,17 @@ console.log('freeroute ok');
   assert.throws(() => routerCommand({ FREEROUTING_JAR: 'freerouting-2.1.jar' }, 'a', 'b', 5, empty2), /too old/);
 }
 console.log('router clearance and version ok');
+{
+  // C3: existing wires and vias are marked protected, their old type dropped; nothing outside wiring changes
+  const dsn = '(pcb x (structure (layer Top (type signal))) (network (net A)) (wiring (wire (path Top 200 0 0 100 0) (net A) (type route)) (via "Via[0-1]" 100 0 (net A)) (wire (path Top 200 100 0 100 50)(net B))))';
+  const r = protectWiring(dsn);
+  assert.equal(r.kept, 3);
+  assert.equal((r.text.match(/\(type protect\)/g) ?? []).length, 3);
+  assert.ok(!/type route/.test(r.text), 'old type removed');
+  assert.ok(r.text.includes('(layer Top (type signal))'), 'layer types untouched');
+  assert.equal(r.text.split('(').length, r.text.split(')').length, 'brackets balanced');
+  assert.equal(r.text.split('(').length, dsn.split('(').length + 2, 'one (type) dropped, three added');
+  assert.deepEqual(protectWiring('(pcb y (structure))'), { text: '(pcb y (structure))', kept: 0 });
+  console.log('protect wiring ok');
+}
+

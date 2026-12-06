@@ -57,6 +57,8 @@ assert.match((await run('easyeda_bridge_status')).content[0].text, /pairing code
 const evil = new WebSocket(`ws://127.0.0.1:${PORT}`, { origin: 'https://evil.example' });
 const evilClose = await new Promise(res => evil.on('close', code => res(code)));
 assert.equal(evilClose, 1008, 'foreign origin rejected');
+// F-05: an unknown subdomain of easyeda.com is a foreign origin too
+{ const sub = new WebSocket(`ws://127.0.0.1:${PORT}`, { origin: 'https://files.easyeda.com' }); assert.equal(await new Promise(res => sub.on('close', code => res(code))), 1008, 'only known EasyEDA web hosts'); }
 
 // 2b. a broken upgrade (no Sec-WebSocket-Key) gets a 400 and is closed, not left hanging
 const bad = net.connect(Number(PORT), '127.0.0.1');
@@ -98,6 +100,7 @@ ext.on('message', d => {
   else if (method === 'pcb_rules_snapshot') ext.send(JSON.stringify({ id, result: { config: { Physics: { Track: {} } }, netRules: [{ type: 'net', name: 'BATT+' }] } }));
   else if (method === 'pcb_set_net_width') ext.send(JSON.stringify(fake.netWidthOk ? { id, result: { profile: 'Power', width_mm: params.width_mm, nets: params.nets } } : { id, error: 'EasyEDA refused the net rules' }));
   else if (method === 'verify_parts' && fake.verify) ext.send(JSON.stringify(fake.verify === 'down' ? { id, error: 'EasyEDA library offline' } : { id, result: fake.verify }));
+  else if (method === 'nets' && fake.nets) ext.send(JSON.stringify({ id, result: fake.nets }));
   else if (method === 'pcb_nearby') ext.send(JSON.stringify({ id, result: fake.nearby ?? { tracks: [], vias: [] } }));
   else if (method === 'pcb_hole_keepouts') ext.send(JSON.stringify({ id, result: { holes: fake.holes ?? [] } }));
   else if (method === 'pcb_export_dsn') ext.send(JSON.stringify({ id, result: { dsn: fake.dsn ?? '(pcb demo)' } }));
@@ -230,6 +233,10 @@ assert.ok(!r.isError, r.content[0].text);
 fr = JSON.parse(r.content[0].text);
 assert.notEqual(fr.verdict, 'clean', 'without slot_retry the slot error is reported, not hidden');
 assert.ok(!fake.calls.some(x => x.method === 'pcb_clear_routing'), 'no retry unless asked');
+fake.calls.length = 0;
+r = await run('easyeda_pcb_freeroute', { passes: 5, slot_retry: true, keep_routed: true });
+assert.equal(r.isError, true); assert.match(r.content[0].text, /cannot be used together/);
+assert.ok(!fake.calls.some(x => /document_source|export_dsn|clear_routing/.test(x.method)), 'refused before touching the board');
 fake.drcSeq = [[slotErr], []]; fake.calls.length = 0;
 r = await run('easyeda_pcb_freeroute', { passes: 5, slot_retry: true });
 assert.ok(!r.isError, r.content[0].text);
@@ -361,6 +368,16 @@ const before = readdirSync(BACKUPS).filter(f => f.endsWith('.rules.json')).lengt
 // C6/C9/C11/C14 tools run through the bridge (the fake has one unnamed part and no nets: empty but well-formed answers)
 {
   let t = await run('easyeda_test_points', {}); assert.ok(!t.isError, t.content[0].text); assert.ok(Array.isArray(JSON.parse(t.content[0].text).missing));
+  fake.nets = { nets: [{ net: '3V3', pins: ['U1-1', 'C1-1'] }, { net: 'GND', pins: ['U1-2', 'C1-2'] }, { net: 'SDA', pins: ['U1-3', 'R1-1'] }] };
+  fake.calls.length = 0;
+  t = await run('easyeda_test_points', { place: { x: 100, y: 100 } });
+  assert.ok(!t.isError, t.content[0].text); assert.equal(JSON.parse(t.content[0].text).placed, 2, 'rails and ground only by default');
+  const pp = fake.calls.find(x => x.method === 'place_parts').params;
+  assert.deepEqual(pp.parts.map(q => `${q.tag}:${q.lcsc}:${q.y}`), ['TP1:C238131:100', 'TP2:C238131:140']);
+  assert.deepEqual(pp.connections.map(c => c.net).sort(), ['3V3', 'GND']);
+  t = await run('easyeda_test_points', { place: { x: 100, y: 800 }, all: true });
+  assert.equal(t.isError, true, 'a column running off the sheet is refused'); assert.match(t.content[0].text, /off the sheet/);
+  fake.nets = undefined;
   t = await run('easyeda_bom_report', {}); assert.ok(!t.isError, t.content[0].text);
   const bom = JSON.parse(t.content[0].text); assert.ok(bom.html.endsWith('.html') && bom.snapshot.endsWith('.bom.json'));
   t = await run('easyeda_bom_report', { compare_with: bom.snapshot }); assert.equal(JSON.parse(t.content[0].text).compare.same, true, 'compared with itself: same');

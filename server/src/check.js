@@ -23,6 +23,15 @@ export function designCheck(r, { allowOpen = [] } = {}) {
 		if (names.length > 1)
 			findings.push({ severity: 'error', rule: 'near-duplicate net names', nets: names, fix: `Rename to one spelling; "${names.join('" and "')}" are separate nets now.` });
 	}
+	// #92: one supply written two ways on different pages ("+3V3" and "3V3", "3.3V" and "3V3") is two nets. Leading "+" and the
+	// "3.3V"/"3V3" spelling are dropped for this check only; a suffix (3V3_A) still makes a different rail.
+	const rail = s => norm(String(s).replace(/^\+/, '').replace(/(\d+)\.(\d+)V/i, '$1V$2')).replace(/(\d+)V0$/, '$1V');
+	const byRail = new Map();
+	for (const n of r.nets) if (/\dV|V\d/i.test(n.net)) byRail.set(rail(n.net), [...(byRail.get(rail(n.net)) ?? []), n.net]);
+	for (const names of byRail.values()) {
+		if (names.length > 1 && new Set(names.map(norm)).size > 1)
+			findings.push({ severity: 'warning', rule: 'same rail, two names', nets: names, fix: `"${names.join('" and "')}" look like one supply written two ways, but they are separate nets: use one name (or join them on purpose).` });
+	}
 	const unconnected = (r.unconnected ?? []).filter(p => !open.test(p));
 	const byPart = new Map();
 	for (const p of unconnected) {
