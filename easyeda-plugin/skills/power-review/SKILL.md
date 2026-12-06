@@ -1,6 +1,6 @@
 ---
 name: power-review
-description: Use when reviewing or planning the power tree of an EasyEDA design - regulators, batteries, chargers, current budget, decoupling, protection - or when the user asks "will my power supply work", "check the power", "current budget".
+description: Use when reviewing or planning the power tree of an EasyEDA design - regulators, batteries, chargers, current budget, decoupling, protection - or when the user asks "will my power supply work", "check the power", "current budget". For Li-ion protection, charging limits and cell safety use battery-safety.
 ---
 
 # Power review

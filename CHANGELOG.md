@@ -13,6 +13,7 @@ Built and tested offline (unit tests, the fake EasyEDA bridge, the fake extensio
 - `easyeda_pcb_freeroute` `slot_fence_mm`; a spot the DRC names again gets a 1.5x fence.
 - Blocks `reverse_polarity_pfet`, `qwiic_i2c`, `usb_uart_ch340c` (part pins read from the library; not placed live yet).
 - Part facts from `easyeda_verify_parts` are cached and served, marked cached, when EasyEDA does not answer.
+- Six new skills: battery-safety, high-speed-interfaces, rf-antenna, design-for-test, cost-down, mechanical-fit. Every task skill now ends with a "Done when" line, and skills that share trigger words name each other ("for X use Y").
 - `easyeda_power_tree`: rails, the regulators between them and an indented tree; with loads per rail it gives each regulator's current, LDO dissipation, a rough junction temperature and findings (over rating, over 80 %, below dropout, too hot, over 500 mA from USB).
 - `easyeda_netlist_diff`: snapshot the schematic and compare revisions, or compare two .enet / KiCad .net files with no EasyEDA: parts added, removed or changed, nets renamed, added or removed, pins moved. Unnamed nets are matched by their pins.
 - `easyeda_simulate`: ngspice simulation (operating point, transient, AC) of a circuit given as parts or taken from schematic nets; measurements per net, an HTML plot and the SPICE deck under `~/easyeda-backups/sim`. Values and sources are checked so nothing can reach ngspice's command language. Needs ngspice installed; tested with a stand-in, not yet with ngspice itself.

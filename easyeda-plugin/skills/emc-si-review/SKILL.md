@@ -1,6 +1,6 @@
 ---
 name: emc-si-review
-description: Use when auditing a schematic or PCB for electromagnetic compatibility (EMC/EMI), signal integrity (SI), power integrity (PI), ESD/surge protection, switching-regulator hot loops, return-path splits, crystal noise or RF keep-outs ("will this pass EMC", "why is my buck noisy", "check ESD and ground return").
+description: Use when auditing a schematic or PCB for electromagnetic compatibility (EMC/EMI), signal integrity (SI), power integrity (PI), ESD/surge protection, switching-regulator hot loops, return-path splits, crystal noise or RF keep-outs ("will this pass EMC", "why is my buck noisy", "check ESD and ground return"). For placement quality in general use layout-review; for antenna keep-out and matching use rf-antenna.
 ---
 
 # EMC, signal integrity and power integrity review
@@ -44,3 +44,5 @@ Read-only. DRC checks geometric clearance and connectivity; this skill catches t
    - Exposed thermal/GND pads (`EP`) on QFNs, LDOs and motor drivers must have a `0.3 mm` via array (`>= 4-9` vias) into the internal/bottom GND plane (`epad-no-vias`), while avoiding unplugged vias inside small 0402/0603 SMD pads (`via-in-smd-pad`).
 
 Report a table: `Severity (blocker / high / medium) | Location (ref/net/mm) | Physics mechanism | Evidence | Concrete fix`, followed by pre-compliance bench checks (near-field H-probe on buck loop, rail ripple with ground-spring tip, ESD gun / contact test points).
+
+**Done when** each mechanism in the list has been checked or marked not applicable, every blocker has a concrete fix, and the bench pre-compliance checks are listed.

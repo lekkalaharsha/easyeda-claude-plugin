@@ -1,6 +1,6 @@
 ---
 name: interface-review
-description: Use when reviewing the signal side of an EasyEDA schematic - buses and interfaces between chips (I2C, SPI, UART, USB, CAN, SWD/JTAG), MCU support circuits (reset, boot/strap pins, crystals), connectors and ESD, logic levels. Triggers - "check my I2C/UART/USB", "is the MCU wired right", "check the interfaces". For a general "review my design" request use pcb-review, which calls this skill.
+description: Use when reviewing the signal side of an EasyEDA schematic - buses and interfaces between chips (I2C, SPI, UART, USB, CAN, SWD/JTAG), MCU support circuits (reset, boot/strap pins, crystals), connectors and ESD, logic levels. Triggers - "check my I2C/UART/USB", "is the MCU wired right", "check the interfaces". For a general "review my design" request use pcb-review, which calls this skill. For assigning MCU pins or writing pins.h use mcu-pinout; for USB/Ethernet/SDIO routing use high-speed-interfaces.
 ---
 
 # Interface and signal review
@@ -22,3 +22,5 @@ Check each item and write down the evidence (net name and pins) for every findin
 9. **Motors, relays, inductive loads**: flyback diode, gate resistor and gate pull-down on the MOSFET, and a logic-level MOSFET (Vgs(th) and Rds(on) specified at the MCU voltage).
 
 Report as `severity | nets/pins | issue | evidence | fix`, with blockers first. End with a short list of what to confirm on the bench (scope SDA/SCL rise time, USB enumeration).
+
+**Done when** every bus and MCU support circuit on the schematic has a line in the report (fine, or the issue and fix), and the bench checks are listed.

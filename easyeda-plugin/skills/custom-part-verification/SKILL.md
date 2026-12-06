@@ -1,6 +1,6 @@
 ---
 name: custom-part-verification
-description: Use when auditing placed or candidate EasyEDA library parts against datasheets - especially C99... community symbols, parts with suffixes (-3.3 vs -ADJ, QFN vs TSSOP), MOSFETs, diodes, USB/JST connectors, QFNs with exposed pads, or parts missing from the EasyEDA library.
+description: Use when auditing placed or candidate EasyEDA library parts against datasheets - especially C99... community symbols, parts with suffixes (-3.3 vs -ADJ, QFN vs TSSOP), MOSFETs, diodes, USB/JST connectors, QFNs with exposed pads, or parts missing from the EasyEDA library. Not for checking the circuit around a part against its application notes (use datasheet-check).
 ---
 
 # Custom and library part verification (symbol, pinout and footprint)
@@ -36,3 +36,5 @@ For each high-risk part:
 - **Online-only / not in EasyEDA library**: never substitute a different chip silently. Either ask the user to switch EasyEDA Pro from offline to online library mode, guide them to EasyEDA's **AI Library Builder** extension (`Advanced > Extensions`), or place a red placeholder note at the schematic location (`easyeda_schematic_add_note`) naming the exact MPN, LCSC `#`, URL and pin hookup.
 
 Report: `Ref | MPN | LCSC # | Package | Pinout Check (pass / mismatch / unverified) | Trap Checks | Action`.
+
+**Done when** every audited part has a pinout result (pass, mismatch or unverified with the reason) and every mismatch has an action the user agreed to.

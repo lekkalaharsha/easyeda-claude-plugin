@@ -1,6 +1,6 @@
 ---
 name: stackup-and-impedance
-description: Use when choosing layer count (2, 4 or 6 layers), planning a JLCPCB PCB stackup, sizing controlled-impedance traces (50 ohm RF/SPI, 90 ohm USB, 100 ohm Ethernet, 120 ohm CAN), or configuring differential pairs, net classes and inner power/ground planes before routing.
+description: Use when choosing layer count (2, 4 or 6 layers), planning a JLCPCB PCB stackup, sizing controlled-impedance traces (50 ohm RF/SPI, 90 ohm USB, 100 ohm Ethernet, 120 ohm CAN), or configuring differential pairs, net classes and inner power/ground planes before routing. For per-interface routing rules (USB, Ethernet, SDIO) use high-speed-interfaces.
 ---
 
 # Layer stackup, impedance and differential pairs
@@ -41,3 +41,5 @@ Use `easyeda_calc` (`microstrip`, `diff_pair`) with the real prepreg height `hei
 3. Size power rails with `easyeda_calc` (`track_width`, `rise_c: 10`) and apply `easyeda_pcb_set_net_width` (`min_mm` allows pad neck-down).
 4. Register differential pairs, net classes and equal-length groups with `easyeda_pcb_define_groups`: run with `dry_run: true` first, show the plan to the user, then `dry_run: false`.
 5. Route (`easyeda_pcb_freeroute` with `planes` and `edge_mm: 0.3` on 4+ layers; `easyeda_pcb_route_checked` on 2 layers), rebuild pours (`easyeda_pcb_rebuild_pours`), run `easyeda_drc_run`, and verify skew + return vias with `easyeda_pcb_signal_check` and `easyeda_pcb_net_report`.
+
+**Done when** the layer count and stack-up are chosen with the reason, each controlled-impedance net class has a width (and gap) from the JLCPCB calculator for that stack-up, and the groups are registered.

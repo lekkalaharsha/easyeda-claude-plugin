@@ -30,3 +30,5 @@ Read-only. This skill turns the user's spec into requirements that can be checke
    - certification hints (an intentional radiator needs a pre-certified module)
 
 Report a table `ID | requirement | status | evidence | action`, then the implied requirements, then open questions for the user. Never mark something "met" without naming the evidence.
+
+**Done when** every requirement and implied requirement has a status with named evidence, and the open questions are listed.

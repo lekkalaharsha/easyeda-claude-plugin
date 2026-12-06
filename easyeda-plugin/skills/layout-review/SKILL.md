@@ -1,6 +1,6 @@
 ---
 name: layout-review
-description: Use when reviewing the PCB layout quality of an EasyEDA board (not just DRC) - "review my layout", "is my placement good", "check decoupling placement", "check the antenna / thermal / return paths", or after placement and before routing. For a general "review my design/PCB" request use pcb-review, which calls this skill.
+description: Use when reviewing the PCB layout quality of an EasyEDA board (not just DRC) - "review my layout", "is my placement good", "check decoupling placement", "check the antenna / thermal / return paths", or after placement and before routing. For a general "review my design/PCB" request use pcb-review, which calls this skill. For EMC, ESD and return-path physics use emc-si-review; for antennas use rf-antenna.
 ---
 
 # PCB layout review
@@ -30,3 +30,5 @@ Check the following, giving numbers (mm) as evidence:
 8. **Silkscreen**: designators readable and not on pads, and a board name/version/date present.
 
 Report `severity | parts/nets | issue | measurement | fix (which part to move where)`. Suggest moves as an `easyeda_pcb_place` plan, but do not run it. Any change needs the user's OK and a checkpoint (`easyeda_pcb_checkpoint`) first.
+
+**Done when** each point above has a result for this board, moves are proposed as an `easyeda_pcb_place` plan but not run, and DRC was not the only evidence.

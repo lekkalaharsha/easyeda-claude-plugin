@@ -17,6 +17,12 @@ The Claude Code side of the EasyEDA plugin. Install: `/plugin marketplace add le
 | `skills/pcb-review` | skill | read-only review: connectivity, ERC/DRC, parts, engineering checks |
 | `skills/emc-si-review` | skill | EMC, switching hot loops, return-path splits, inline TVS/ESD topology, crystal and RF keep-outs |
 | `skills/power-review` | skill | power tree, current budget, regulators, battery, decoupling, protection |
+| `skills/battery-safety` | skill | single lithium cell: protection, charge current, charger heat, NTC, power path, connector polarity, under-voltage |
+| `skills/high-speed-interfaces` | skill | USB 2.0, Ethernet, SD/SDIO and QSPI routing rules, checked with the signal check |
+| `skills/rf-antenna` | skill | module and antenna placement, keep-out from the datasheet drawing, 50 ohm feed, matching network |
+| `skills/design-for-test` | skill | test points, programming access, current-measurement links, fixture pads |
+| `skills/cost-down` | skill | fewer extended parts and unique values at JLCPCB, never cutting protection or decoupling |
+| `skills/mechanical-fit` | skill | outline, mounting holes, edge connectors and heights against an enclosure |
 | `skills/datasheet-check` | skill | each IC against its datasheet's typical application |
 | `skills/custom-part-verification` | skill | verify library symbols, pinouts and footprints (`C99...`, SOT-23, EPADs, connectors) against datasheets |
 | `skills/component-selection` | skill | choosing LCSC parts with margins and verification |

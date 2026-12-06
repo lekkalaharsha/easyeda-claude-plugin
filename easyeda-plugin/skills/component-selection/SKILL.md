@@ -1,6 +1,6 @@
 ---
 name: component-selection
-description: Use when choosing or replacing a part for an EasyEDA design (regulator, MOSFET, connector, sensor, passives), or when the user asks "which part should I use", "find an LCSC part", "is this part OK / in stock".
+description: Use when choosing or replacing a part for an EasyEDA design (regulator, MOSFET, connector, sensor, passives), or when the user asks "which part should I use", "find an LCSC part", "is this part OK / in stock". Not for auditing a part that is already placed (use custom-part-verification).
 ---
 
 # Choosing parts (LCSC / JLCPCB)
@@ -24,3 +24,5 @@ description: Use when choosing or replacing a part for an EasyEDA design (regula
 To change a part that is already placed, use `easyeda_schematic_replace_part` (checkpoint first), not a property edit.
 
 Report as: `Ref | LCSC # | Part | Why | Basic/Extended | Risk`.
+
+**Done when** each chosen part has an LCSC number checked with `easyeda_verify_parts`, a stated reason, its basic/extended class and its risks, and nothing was substituted without the user saying yes.

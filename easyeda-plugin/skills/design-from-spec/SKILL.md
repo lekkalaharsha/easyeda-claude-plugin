@@ -55,3 +55,5 @@ battery size, part availability. List what the user must verify on the bench.
 - Prefer blocks over hand-wiring; prefer LCSC basic parts.
 - Never delete or restore without the user's OK (the hook asks too).
 - Report honestly: what was placed, what failed, what the checks still show.
+
+**Done when** `easyeda_requirements_check` (or the requirements-check skill) shows each requirement met or explained, ERC has no errors, `easyeda_design_check` has no blockers, and the report says what was placed and what still needs a person.

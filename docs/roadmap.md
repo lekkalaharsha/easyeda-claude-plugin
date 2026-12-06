@@ -13,7 +13,7 @@ what it cannot do. A feature is finished when its live test passes, not when its
 3. **Gerber rendering**: look at the real fab output (silkscreen on pads, mask openings) and give the visual review a source that does not depend on the editor screenshot (B1).
 4. **Price and stock** from a distributor API with a user key (Digi-Key or Mouser).
 5. **Revision tools**: netlist diff and power tree **built** (fake-tested; in the power-review and reverse-engineer-and-revise skills).
-6. **Skill quality**: trigger tests, description clean-up, pass rules.
+6. **Skill quality**: description clean-up and "Done when" lines **done**, six new skills **written**; trigger tests wait for the eval approval (D3).
 
 ## 1. Outside software
 | Software | Licence / access | Adds | Status |

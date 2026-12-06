@@ -28,3 +28,5 @@ description: Use when assigning microcontroller pins in an EasyEDA design (ESP32
    #define PIN_MOTOR1    4
    ```
    Never invent a pin that isn't wired; mark unconnected functions as TODO. Say which rules above you could only check from memory.
+
+**Done when** every wired MCU pin is in the pin map with its net and function, strapping and reserved pins are checked, and the firmware definitions match the schematic.

@@ -31,6 +31,10 @@ for (const f of files) {
     if (desc.length < 120) problems.push(`skill ${f.name}: description is ${desc.length} characters, too short to trigger on`);
     if (!/^Use /.test(desc)) problems.push(`skill ${f.name}: description should start with "Use when" so the trigger is clear`);
     if (text.split('\n').length > 500) problems.push(`skill ${f.name}: more than 500 lines, split it`);
+    // every task skill says when it is finished (guard-rails is a rule set, not a task)
+    if (f.name !== 'guard-rails' && !/\*\*Done when\*\*/.test(text)) problems.push(`skill ${f.name}: no "**Done when**" line`);
+    // "use <skill>" pointers between overlapping skills must name a real skill
+    for (const m of desc.matchAll(/\buse ([a-z]+(?:-[a-z]+)+)\b/g)) if (!skillNames.has(m[1])) problems.push(`skill ${f.name}: description points to unknown skill ${m[1]}`);
   }
   // a line that forbids it ("never run arbitrary code") is fine; only an instruction to do it is a problem
   for (const line of text.split('\n')) {

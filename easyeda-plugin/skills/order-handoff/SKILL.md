@@ -20,3 +20,5 @@ The dfm-review skill checks the design. This skill checks the **package that lea
 6. **BOM page**: `easyeda_bom_report` writes a filterable HTML BOM and a `.bom.json` snapshot next to the reports. For a revision, pass the previous snapshot as `compare_with` to list what was added, removed and changed per designator. It has no prices or stock: check those on the order page.
 
 Report a checklist with ✅ / ❌ / "user to confirm" per item. Never say the order "is correct": say which checks passed and which the user still has to do in the order page.
+
+**Done when** the exported package passes `easyeda_verify_fab_package`, and each order-page setting is ticked or marked for the user to confirm.

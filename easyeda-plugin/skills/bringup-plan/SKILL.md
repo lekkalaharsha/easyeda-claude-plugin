@@ -43,3 +43,5 @@ Read-only. You are writing the plan an engineer follows at the bench on the firs
 4. "Design changes that would make testing easier": missing test points, missing current-sense points, no UART header, no LED on a rail, and so on.
 
 Never say the board "works": the plan is a prediction until it has been measured.
+
+**Done when** every rail has a measure step with its expected value and limit, the power-on order is written, and each test names the instrument and the pass value.

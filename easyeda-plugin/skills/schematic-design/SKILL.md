@@ -44,3 +44,5 @@ description: Use when the user asks to design, draw, create, or add a circuit/sc
 - To swap a placed part for another (a different value or LCSC number), use `easyeda_schematic_replace_part` after a checkpoint, then `easyeda_pcb_import_changes` to bring the PCB along. `easyeda_schematic_modify_component` only edits properties and leaves the old library part behind (the netlist and BOM then disagree).
 - Schematic edits fail while the PCB tab is in front: call `easyeda_open_document` with kind `schematic` first.
 - `easyeda_schematic_save` when the user is happy.
+
+**Done when** the new circuit is wired, ERC shows no new errors, `easyeda_design_check` has nothing new on the added nets, and the user has seen the result.

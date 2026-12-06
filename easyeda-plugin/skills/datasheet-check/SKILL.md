@@ -1,6 +1,6 @@
 ---
 name: datasheet-check
-description: Use when checking an EasyEDA schematic against component datasheets - "check against the datasheet", "is this wired right", reviewing an IC's application circuit, pin functions, or required external parts.
+description: Use when checking an EasyEDA schematic against component datasheets - "check against the datasheet", "is this wired right", reviewing an IC's application circuit, pin functions, or required external parts. Not for checking whether a library symbol/footprint itself is right (use custom-part-verification).
 ---
 
 # Datasheet check
@@ -18,3 +18,5 @@ For each IC (skip passives):
    - absolute maximum ratings not exceeded by any net voltage.
    For a full pin table copied from the datasheet use `easyeda_check_pinout` (it lists mismatched, missing and unlisted pins); use `easyeda_calc` for load capacitors (`crystal_caps`), feedback dividers and LED resistors.
 4. Report: `Ref | Pin | Found | Datasheet says | Fix`, plus a list of facts you could not verify.
+
+**Done when** every IC in scope has had its pins and required external parts compared with its datasheet, and each mismatch or unverifiable fact is in the report.

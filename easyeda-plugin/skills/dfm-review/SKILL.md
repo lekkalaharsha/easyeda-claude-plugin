@@ -20,3 +20,5 @@ Through-hole parts (connectors, headers: footprints starting `CONN-TH`, `HDR-TH`
 6. **Testing**: test points or a header for power rails, UART/USB for flashing, a way to measure battery voltage.
 
 Report: blockers (must fix) / warnings / bench checks. For the export itself and checking the exported files, continue with the order-handoff skill. Never call the board "ready for manufacturing"; say "no DFM blockers found".
+
+**Done when** every JLCPCB limit in the list has been checked against this board, blockers are listed first, and nothing is called "ready for manufacturing".

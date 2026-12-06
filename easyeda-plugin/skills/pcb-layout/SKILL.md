@@ -77,3 +77,5 @@ layer really carries). Unroute first (`easyeda_pcb_clear_routing`): existing tra
 - Report the router's numbers and the DRC exactly as returned; never round "36/37" up to "routed".
 - `easyeda_pcb_checkpoint` before any big change (placement round, re-route, width change). The hook enforces this for place, move, auto-layout, auto-route, deletes and track-width changes; if it denies a call, take a checkpoint and retry once. Restoring needs the user's approval and only works with that PCB open.
 - `easyeda_canvas_image` with `fit: true` shows the board on 4.1; it may lag right after changes: trust tool results and DRC.
+
+**Done when** every connection is routed, `easyeda_drc_run` shows no errors (or each remaining one is explained and accepted by the user), pours are rebuilt, and a checkpoint of the finished board exists.
